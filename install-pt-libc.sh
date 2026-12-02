@@ -4,17 +4,24 @@ set -euo pipefail
 arch=$1 target=$2 prefix=$3 work=$4 jobs=$5
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$project/host.sh"
-revision=c85f67a52679b68782c49fd967732d14bfe87841
-source="$work/$arch/libcmini-$revision"
-build="$work/$arch/libcmini-build-${6:-default}"
+revision=17594286a95f4cacfa70c1c061dd7d8a25d81b4f
+source="$work/$arch/pt-libc-$revision"
+build="$work/$arch/pt-libc-build-${6:-default}"
 sysroot="$prefix/$target/sysroot"
 cc="$prefix/bin/$target-gcc"
 
+# An sdk-only update also needs a driver built for the new archive name.
+lib_spec=$("$cc" -dumpspecs | sed -n '/^\*lib:$/ { n; p; }')
+if [[ $lib_spec == *-lcmini* ]]; then
+    echo "Rebuild the gcc stage in a fresh PTOS_WORKDIR before installing pt/libc." >&2
+    exit 1
+fi
+
 if [[ ! -f $source/Makefile ]]; then
-    staging=$(mktemp -d "$work/$arch/libcmini.XXXXXX")
+    staging=$(mktemp -d "$work/$arch/pt-libc.XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
     git -C "$staging" init -q
-    git -C "$staging" fetch --depth=1 https://github.com/kelihlodversson/libcmini.git "$revision"
+    git -C "$staging" fetch --depth=1 https://github.com/kelihlodversson/pt-libc.git "$revision"
     git -C "$staging" checkout -q --detach "$revision"
     mv -- "$staging" "$source"
 fi
@@ -25,14 +32,14 @@ case $arch in
     x86_64) config=ptos_x86_64_defconfig ;;
 esac
 
-make_libcmini=("$MAKE" -C "$source" BUILDDIR="$build" CROSSPREFIX="$prefix/bin/$target-"
+make_pt_libc=("$MAKE" -C "$source" BUILDDIR="$build" CROSSPREFIX="$prefix/bin/$target-"
     'ARCH_CFLAGS=-fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables')
-"${make_libcmini[@]}" "$config"
-"${make_libcmini[@]}" PREFIX_FOR_INCLUDE="$sysroot/include" install-include
+"${make_pt_libc[@]}" "$config"
+"${make_pt_libc[@]}" PREFIX_FOR_INCLUDE="$sysroot/include" install-include
 install -m 644 "$project/sysroot/locale.h" "$sysroot/include/locale.h"
-"${make_libcmini[@]}" -j "$jobs" libs startups
+"${make_pt_libc[@]}" -j "$jobs" libs startups
 
-# libcmini only builds the user ABI on ARM and x86-64. The m68k startup
+# pt/libc only builds the user ABI on ARM and x86-64. The m68k startup
 # and archives have to follow GCC's CPU/calling-convention multilib layout.
 multilibs=$("$cc" -print-multi-lib)
 while IFS=';' read -r variant flags; do
@@ -41,7 +48,7 @@ while IFS=';' read -r variant flags; do
     fi
     library_dir="$sysroot/lib/$variant"
     install -d "$library_dir"
-    install -m 644 "$build/$variant/libcmini.a" "$build/$variant/libiiomini.a" "$library_dir/"
+    install -m 644 "$build/$variant/libc.a" "$build/$variant/libiiomini.a" "$library_dir/"
     install -m 644 "$build/$variant/objs/crt0.o" "$library_dir/ptos-crt0.o"
     install -m 644 "$build/$variant/objs/minicrt0.o" "$library_dir/ptos-minicrt0.o"
 done <<< "$multilibs"

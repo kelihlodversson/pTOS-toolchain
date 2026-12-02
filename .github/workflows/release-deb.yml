@@ -25,7 +25,7 @@ on:
       - 'packaging/**'
       - 'tests/test_deb.py'
       - 'versions.json'
-      - 'install-libcmini.sh'
+      - 'install-pt-libc.sh'
   push:
     branches: [main]
     paths:
@@ -42,7 +42,7 @@ on:
       - 'packaging/**'
       - 'tests/test_deb.py'
       - 'versions.json'
-      - 'install-libcmini.sh'
+      - 'install-pt-libc.sh'
 
 permissions:
   contents: read

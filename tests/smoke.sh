@@ -61,12 +61,13 @@ check_prgelf() {
 
 check_target() {
     [[ $("$target-gcc" -dumpmachine) == "${target##*/}" ]]
-    "$target-gcc" hello.c -o hello.elf
+    "$target-gcc" hello.c -Wl,-Map,hello.map -o hello.elf
+    grep -Fq '/libc.a(' hello.map
     check_elf hello.elf ELF32 "$1"
     "$target-readelf" -h hello.elf | grep -q 'EXEC (Executable file)'
 
     "$target-g++" -std=c++17 -ffreestanding -fno-exceptions -fno-rtti -c hello.cc -o hello-cxx.o
-    # The C driver links the SDK startup and libcmini without requiring libstdc++.
+    # The C driver links the SDK startup and pt/libc without requiring libstdc++.
     "$target-gcc" hello-cxx.o -o hello-cxx.elf
     check_elf hello-cxx.elf ELF32 "$1"
     "$target-readelf" -h hello-cxx.elf | grep -q 'EXEC (Executable file)'

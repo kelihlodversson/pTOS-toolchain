@@ -2,7 +2,7 @@
 
 [Debian SDK packages](../.github/workflows/release-deb.yml) runs when a GitHub
 release is published, including prereleases. It builds the default GCC and
-Binutils recipes from that release's Git tag, together with libgcc, libcmini,
+Binutils recipes from that release's Git tag, together with libgcc, pt/libc,
 headers and startup objects. It does not rebuild every historical recipe.
 
 ## Packages and supported hosts
@@ -146,9 +146,9 @@ assets of the same name.
 
 Each installed package includes `/usr/share/doc/<package>/build-info.json`
 with the toolchain commit, target, GCC/Binutils recipes, archive checksums and
-source URLs, plus the pinned libcmini revision. License texts and the SDK smoke
+source URLs, plus the pinned pt/libc revision. License texts and the SDK smoke
 script are installed alongside it. Source archives come from the recorded GNU
-URLs and libcmini commit; local patches and build scripts are in the recorded
+URLs and pt/libc commit; local patches and build scripts are in the recorded
 toolchain commit's archive.
 
 For a trial build, use **Actions → SDK release packages → Run workflow** and
