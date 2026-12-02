@@ -131,7 +131,7 @@ MULTILIB_REQUIRED = m64 m64/mno-red-zone
 #undef STARTFILE_SPEC
 #define STARTFILE_SPEC "%{!shared:%{m64:%eUse -nostdlib for the LP64 kernel;:ptos-crt0.o%s}}"
 #undef LIB_SPEC
-#define LIB_SPEC "%{!m64:-lcmini}"
+#define LIB_SPEC "%{!m64:-lc}"
 """
 
     common_config = """\
@@ -167,7 +167,7 @@ esac
 #undef ENDFILE_SPEC
 #define ENDFILE_SPEC ""
 #undef LIB_SPEC
-#define LIB_SPEC "-lcmini"
+#define LIB_SPEC "-lc"
 """.lstrip() + target_header)
 
 

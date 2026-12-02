@@ -78,7 +78,7 @@ Each prints its target prefix without `-gcc`. Continue with the
 ## SDK targets
 
 The default source recipes are GCC 16.2.0 and Binutils 2.45, together with libgcc,
-libcmini headers/libraries and startup objects. Downloaded sources are checked
+pt/libc headers/libraries and startup objects. Downloaded sources are checked
 with SHA256.
 
 | Target | Default output | Additional mode |
@@ -88,7 +88,7 @@ with SHA256.
 | `x86_64-unknown-ptos-elfx32` | Little-endian ELF32, `EM_X86_64` x32 (ILP32) | `-m64` for freestanding LP64, `ld -m i386pep` for the UEFI kernel image |
 
 The `-mmintelf` option changes the linker emulation. Object files are ELF in
-both modes, and `-mfastcall` selects its own compiler runtime and libcmini
+both modes, and `-mfastcall` selects its own compiler runtime and pt/libc
 variant. GCC 12 supports the stack ABI only; `-mfastcall`
 and its multilibs require GCC 13 or newer. Link together objects that agree on
 the m68k calling convention.
@@ -98,7 +98,7 @@ The ordinary ELF mode also supports `-fPIC -shared` with a GOT and PLT.
 
 Publishing a GitHub release builds `amd64` host packages for all three targets:
 `ptos-sdk-m68k`, `ptos-sdk-arm` and `ptos-sdk-x86-64`. Each contains GCC,
-Binutils, libgcc, libcmini and startup objects. Packages are built on Ubuntu
+Binutils, libgcc, pt/libc and startup objects. Packages are built on Ubuntu
 24.04 and tested together on a fresh runner before being attached to the
 release with `SHA256SUMS`. The same signed release packages are installation-tested
 on Ubuntu 24.04 and 26.04 amd64; official builds remain pinned to 24.04 to preserve
@@ -152,7 +152,9 @@ cache is shared, including between versions.
 
 `JOBS` controls Make parallelism. `PTOS_WORKDIR` selects the build directory,
 and `PTOS_CACHE` selects the download cache. Use a fresh work directory when
-changing the installation prefix, source recipe or host toolchain.
+changing the installation prefix, source recipe or host toolchain. When
+upgrading from libcmini, rebuild the GCC and SDK stages together in a fresh
+work directory so that the driver selects `libc.a` with `-lc`.
 `versions.json` records the supported recipes; `versions.py` selects and lists
 them. Run `python3 tests/test_versions.py` for the offline selection checks.
 With the source archives already cached, run
@@ -198,7 +200,7 @@ The build selects Homebrew's `gmake` (Apple's bundled Make is too old),
 finds Homebrew's GMP/MPFR/MPC prefixes on both Apple Silicon and Intel,
 uses the macOS system zlib, and supports Apple's tar and checksum tools.
 Set `MAKE` to override the
-GNU Make executable. The selected Make also builds libcmini.
+GNU Make executable. The selected Make also builds pt/libc.
 
 ## Build a C application
 
@@ -219,7 +221,7 @@ arm-unknown-ptos-elf-gcc hello.c -o hello-arm.elf
 x86_64-unknown-ptos-elfx32-gcc hello.c -o hello-x32.elf
 ```
 
-The driver supplies the target's libcmini and startup object for regular
+The driver supplies the target's pt/libc and startup object for regular
 links. Native m68k and ARM executables keep relocations for pTOS's static
 ELF loader. The ARM driver uses word relocations so absolute addresses stay
 rebasable. x32 uses 4 KiB pages at the standard user image base. Keep the
@@ -231,9 +233,9 @@ programs. The `virt-m68k-cli-elf` configuration enables it.
 
 ## Compile freestanding C++
 
-Source builds include `g++` for all three targets. The SDK uses libcmini and
+Source builds include `g++` for all three targets. The SDK uses pt/libc and
 ships without libstdc++ or the C++ runtime. Compile C++ code that needs neither,
-then link with the matching `gcc` driver to use the SDK's startup and libcmini.
+then link with the matching `gcc` driver to use the SDK's startup and pt/libc.
 Declare `main` with C linkage so the startup code can call it.
 
 ```cpp

@@ -43,9 +43,9 @@ class DebianPackages(unittest.TestCase):
                 arm_elf = bytes.fromhex('7f454c4601010100000000000000000003002800')
                 (sysroot / 'lib/target.so').write_bytes(arm_elf)
                 work = root / 'work' / arch
-                revision = 'c85f67a52679b68782c49fd967732d14bfe87841'
+                revision = '17594286a95f4cacfa70c1c061dd7d8a25d81b4f'
                 for name in [f'gcc-{gcc}-src/COPYING3', f'gcc-{gcc}-src/COPYING.RUNTIME',
-                             f'binutils-{binutils}-src/COPYING3', f'libcmini-{revision}/LICENSE.txt']:
+                             f'binutils-{binutils}-src/COPYING3', f'pt-libc-{revision}/LICENSE.txt']:
                     p = work / name
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text('License fixture\n')
@@ -64,6 +64,7 @@ class DebianPackages(unittest.TestCase):
                 self.assertEqual((installed / f'opt/ptos/{arch}/bin/{target}-gcc').stat().st_mode & 0o777, 0o755)
                 info = json.loads((installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}/build-info.json').read_text())
                 self.assertEqual(info['gcc']['version'], gcc)
+                self.assertEqual(info['pt_libc_revision'], revision)
                 docs = installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}'
                 for name in ('m68k_auto_inc_dec.py', 'm68k-auto-inc-dec.c', 'm68k-auto-inc-dec-runtime.c',
                              'm68k_reload_const_modes.py', 'm68k-reload-const-modes.c',

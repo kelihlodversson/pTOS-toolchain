@@ -158,6 +158,6 @@ for arch in "${architectures[@]}"; do
         build_gcc "$arch" "$target"
     fi
     if [[ $stage == all || $stage == sdk ]]; then
-        "$project/install-libcmini.sh" "$arch" "$target" "$prefix" "$work" "$jobs" "gcc-$gcc_version-binutils-$binutils_version"
+        "$project/install-pt-libc.sh" "$arch" "$target" "$prefix" "$work" "$jobs" "gcc-$gcc_version-binutils-$binutils_version"
     fi
 done

@@ -64,7 +64,7 @@ def main():
     host_arch = output('dpkg', '--print-architecture')
     args.output_dir.mkdir(parents=True, exist_ok=True)
     destination = args.output_dir.resolve() / f'{package}_{args.version}_{host_arch}.deb'
-    revision = re.search(r'^revision=([0-9a-f]+)$', (PROJECT / 'install-libcmini.sh').read_text(), re.M).group(1)
+    revision = re.search(r'^revision=([0-9a-f]+)$', (PROJECT / 'install-pt-libc.sh').read_text(), re.M).group(1)
     commit = output('git', '-C', str(PROJECT), 'rev-parse', 'HEAD')
     environment = os.environ.copy()
     environment.setdefault('SOURCE_DATE_EPOCH', output('git', '-C', str(PROJECT), 'show', '-s', '--format=%ct', 'HEAD'))
@@ -101,16 +101,16 @@ def main():
             'GCC-GPL-3': args.work_dir / args.arch / f"gcc-{gcc['version']}-src/COPYING3",
             'GCC-RUNTIME-EXCEPTION': args.work_dir / args.arch / f"gcc-{gcc['version']}-src/COPYING.RUNTIME",
             'Binutils-GPL-3': args.work_dir / args.arch / f"binutils-{binutils['version']}-src/COPYING3",
-            'libcmini-LGPL-2.1': args.work_dir / args.arch / f'libcmini-{revision}/LICENSE.txt',
+            'pt-libc-LGPL-2.1': args.work_dir / args.arch / f'pt-libc-{revision}/LICENSE.txt',
         }
         for name, source in licenses.items():
             shutil.copy2(source, docs / name)
         info = dict(package=package, version=args.version, host_architecture=host_arch,
                     target=target, prefix=str(install_path), toolchain_commit=commit,
                     gcc=gcc, binutils=binutils,
-                    libcmini_revision=revision,
+                    pt_libc_revision=revision,
                     toolchain_source=f'https://github.com/kelihlodversson/pTOS-toolchain/archive/{commit}.tar.gz',
-                    libcmini_source=f'https://github.com/kelihlodversson/libcmini/archive/{revision}.tar.gz')
+                    pt_libc_source=f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
         (docs / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
 
         # Resolve native shared-library requirements, excluding all target libraries.
@@ -127,7 +127,7 @@ def main():
             f'Installed-Size: {size}\nDepends: {depends}\n'
             'Homepage: https://github.com/kelihlodversson/pTOS-toolchain\n'
             f'Description: GCC, Binutils and C SDK for pTOS ({args.arch})\n'
-            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, libcmini\n"
+            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, pt/libc\n"
             f' and startup objects for {target}.\n'
         )
         # Normalize permissions after adding metadata too, regardless of umask.
