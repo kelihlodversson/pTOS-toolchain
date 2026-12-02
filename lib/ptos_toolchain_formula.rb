@@ -5,9 +5,9 @@
 module PtosToolchainFormula
   def self.included(formula)
     formula.class_eval do
-      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/465d8d7348bbe75502de588dfe3aac2862f44991.tar.gz"
+      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/e1e89246d87f873dac0b28cf91839f44ea9ca8ac.tar.gz"
       version "16.2.0"
-      sha256 "aeaa6b66c59b27bfa8d704a9dc44ccdb8ef3c5c9198cf704d294f841aad52afa"
+      sha256 "cbfd4cd47d01e216c1136679eb0a27b4953a305d4375a95518b24f573eddb019"
       license all_of: ["GPL-3.0-or-later", "LGPL-2.1-or-later"]
 
       depends_on "bison" => :build
@@ -32,10 +32,10 @@ module PtosToolchainFormula
         sha256 "c50c0e7f9cb188980e2cc97e4537626b1672441815587f1eab69d2a1bfbef5d2"
       end
 
-      resource "libcmini" do
-        url "https://github.com/kelihlodversson/libcmini/archive/c85f67a52679b68782c49fd967732d14bfe87841.tar.gz"
-        version "c85f67a52679b68782c49fd967732d14bfe87841"
-        sha256 "e436e081440c5bba81ef4b2327e82346292c8185e06c0a6cad8f576cd422b38d"
+      resource "pt-libc" do
+        url "https://github.com/kelihlodversson/pt-libc/archive/17594286a95f4cacfa70c1c061dd7d8a25d81b4f.tar.gz"
+        version "17594286a95f4cacfa70c1c061dd7d8a25d81b4f"
+        sha256 "3b2a74d998f8423a602f73bffc09a3b96af2867ed7b93b84ae09e1545e6bd8e6"
       end
 
       resource "kconfiglib" do
@@ -53,7 +53,7 @@ module PtosToolchainFormula
       source = resource(name)
       cp source.cached_download, downloads/File.basename(source.url)
     end
-    resource("libcmini").stage work/arch/"libcmini-#{resource("libcmini").version}"
+    resource("pt-libc").stage work/arch/"pt-libc-#{resource("pt-libc").version}"
     resource("kconfiglib").stage do
       (buildpath/"python-modules").install Dir["*.py"]
     end

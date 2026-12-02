@@ -4,10 +4,9 @@ The tap lives in this repository. `Formula/ptos-m68k.rb`, `ptos-arm.rb` and
 `ptos-x86_64.rb` use the shared implementation in
 `lib/ptos_toolchain_formula.rb`. No separate tap repository is needed.
 
-The formulae use GCC 16.2.0 and Binutils 2.45, with formula revision 2.
-Their SDK source is pinned to commit `37da5a245e0a324990c501ca3f42550f2fff06c6`,
-which includes the m68k MOVE dependency and reload constant-mode fixes and
-their bundled regression inputs.
+The formulae use GCC 16.2.0 and Binutils 2.45, with formula revision 4.
+Their SDK source is pinned to commit `e1e89246d87f873dac0b28cf91839f44ea9ca8ac`,
+which builds GCC and pt/libc with matching `-lc` driver specs and target archives.
 The previous revision's bottle references are removed; the release workflow
 builds and tests new bottles before proposing their activation.
 Formula changes do not implicitly
@@ -15,9 +14,9 @@ change the SDK sources. Update the source commit, its archive checksum,
 resource checksums and explicit build versions together when releasing a
 new SDK; use a formula revision for changes within the same GCC version.
 
-Homebrew fetches the GCC, Binutils, libcmini and kconfiglib resources before
+Homebrew fetches the GCC, Binutils, pt/libc and kconfiglib resources before
 the build. The installer populates the normal build script's download cache
-and libcmini source directory, so `build.sh` and `install-libcmini.sh` do not
+and pt/libc source directory, so `build.sh` and `install-pt-libc.sh` do not
 need to download anything in the build sandbox. kconfiglib's Python modules
 are used directly during configuration; there is no pip invocation or
 runtime Python dependency.
