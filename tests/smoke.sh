@@ -15,11 +15,14 @@ cd -- "$scratch"
 cat > hello.c <<'EOF'
 #include <stdint.h>
 #include <stdio.h>
+#include <mint/native_fd.h>
 
 #ifndef __ptos__
 #error The driver did not select pTOS
 #endif
 _Static_assert(sizeof(void *) == 4 && sizeof(long) == 4, "ILP32 user ABI");
+_Static_assert(MINT_NATIVE_FDS && sizeof(gemdos_fd_t) == 4 && (gemdos_fd_t)-1 < 0,
+               "signed 32-bit native descriptor ABI");
 static volatile uint64_t value = 23;
 static volatile uint64_t divisor = 4;
 

@@ -43,7 +43,7 @@ class DebianPackages(unittest.TestCase):
                 arm_elf = bytes.fromhex('7f454c4601010100000000000000000003002800')
                 (sysroot / 'lib/target.so').write_bytes(arm_elf)
                 work = root / 'work' / arch
-                revision = '17594286a95f4cacfa70c1c061dd7d8a25d81b4f'
+                revision = '02ed1ccac5dab1030df816e666e4400e1cbbab9e'
                 for name in [f'gcc-{gcc}-src/COPYING3', f'gcc-{gcc}-src/COPYING.RUNTIME',
                              f'binutils-{binutils}-src/COPYING3', f'pt-libc-{revision}/LICENSE.txt']:
                     p = work / name
