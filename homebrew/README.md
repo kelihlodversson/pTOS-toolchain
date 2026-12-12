@@ -4,9 +4,9 @@ The tap lives in this repository. `Formula/ptos-m68k.rb`, `ptos-arm.rb` and
 `ptos-x86_64.rb` use the shared implementation in
 `lib/ptos_toolchain_formula.rb`. No separate tap repository is needed.
 
-The formulae use GCC 16.2.0 and Binutils 2.45, with formula revision 4.
-Their SDK source is pinned to commit `e1e89246d87f873dac0b28cf91839f44ea9ca8ac`,
-which builds GCC and pt/libc with matching `-lc` driver specs and target archives.
+The formulae use GCC 16.2.0 and Binutils 2.45, with formula revision 5.
+Their SDK source is pinned to commit `0753fd3acfeb1c90a7feeb083203c0272e0fe14f`,
+which builds pt/libc with the signed 32-bit native descriptor ABI.
 The previous revision's bottle references are removed; the release workflow
 builds and tests new bottles before proposing their activation.
 Formula changes do not implicitly
