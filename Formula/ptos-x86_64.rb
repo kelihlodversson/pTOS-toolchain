@@ -8,8 +8,8 @@ class PtosX8664 < Formula
   revision 5
 
   bottle do
-    root_url "https://github.com/kelihlodversson/pTOS-toolchain/releases/download/v1.0.5"
-    sha256 cellar: "/opt/homebrew/Cellar", arm64_tahoe: "93effbf830c3445f794f4f942ffb7173d8abd75d08bb7b765fd400cc0ee35f94"
+    root_url "https://github.com/kelihlodversson/pTOS-toolchain/releases/download/v1.0.6"
+    sha256 cellar: "/opt/homebrew/Cellar", arm64_tahoe: "31f20715599bb5d7461a0878b4138ce5b44b09d7f959407c5eac6eff9ec5e694"
   end
 
   def install
