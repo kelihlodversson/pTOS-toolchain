@@ -74,8 +74,8 @@ package names. The mirror fallback setup is shared across both host versions.
 Ubuntu 24.04 and 26.04 runners, verifies exact versions, target prefixes, sysroot
 paths and installed smoke tests. It runs on relevant PRs without production
 credentials, can be dispatched manually for a tag, and is reused after Pages
-publication. PR/push public compatibility checks are pinned to `v1.0.3`. Update that
-baseline deliberately before it leaves the public Pages retention window.
+publication. The workflow sets the release used by PR and push checks. Update
+that pin before the release leaves the public Pages retention window.
 
 Official packages must continue to build on **Ubuntu 24.04**, even when 26.04
 source builds pass. Compiling on a newer host can raise glibc/library requirements.
