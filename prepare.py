@@ -166,6 +166,7 @@ mptos-elf-entry
 Driver Target Var(ptos_elf_entry)
 Select the standard pTOS ELF vector startup.
 """)
+    (root / "gcc/config/ptos.opt.urls").touch()
     (root / "gcc/config/ptos.h").write_text(r"""
 /* GCC driver settings for the pTOS C SDK. */
 #undef TARGET_OS_CPP_BUILTINS
