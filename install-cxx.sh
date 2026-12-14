@@ -6,12 +6,17 @@ project=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$project/host.sh"
 gcc_source="$work/$arch/gcc-$gcc_version-src"
 build="$work/$arch/cxx-$gcc_version-posix"
+target_flags='-O2 -g0 -fno-pie -ffunction-sections -fdata-sections'
+if [[ $arch == m68k ]]; then
+    # The native runtime requires CAS. Keep the stack and soft-float ABI.
+    build+=-m68020
+    target_flags+=' -m68020 -msoft-float'
+fi
 math_source="$build/newlib"
 math_build="$build/math"
 cxx_build="$build/libstdcxx"
 sysroot="$prefix/$target/sysroot"
 tools="$prefix/bin/$target"
-target_flags='-O2 -g0 -fno-pie -ffunction-sections -fdata-sections'
 
 if [[ $("$tools-g++" -dumpfullversion) != "$gcc_version" || ! -f $sysroot/include/stdio.h ]]; then
     echo "Install the matching GCC and C SDK before building the hosted C++ component" >&2

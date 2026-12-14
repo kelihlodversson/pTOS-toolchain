@@ -1,3 +1,4 @@
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -37,10 +38,12 @@ static bool threads()
     std::timed_mutex timed_gate;
     std::condition_variable ready;
     int arrivals = 0;
+    std::atomic<unsigned> started{};
     std::unique_lock gate_lock(gate);
     std::unique_lock timed_lock(timed_gate);
 
     auto work = [&](Result& r) {
+        started.fetch_add(1, std::memory_order_relaxed);
         const auto start = steady_clock::now();
         const bool got_lock = timed_gate.try_lock_for(20ms);
         if (got_lock)
@@ -83,7 +86,8 @@ static bool threads()
                         r.blocked, r.timed_out, r.initial_values, r.destroyed);
             return false;
         }
-    return notified && result[0].address != result[1].address
+    return notified && started.load(std::memory_order_relaxed) == 2
+           && result[0].address != result[1].address
            && initialized == 17 && zero == 0 && message == "per-thread dynamic initialization";
 }
 

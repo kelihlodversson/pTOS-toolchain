@@ -275,12 +275,20 @@ def prepare_libstdcxx(root):
                         "#ifndef __ptos__\n" + declaration + "#endif\n")
 
 
-def prepare_gthreads(root):
+def prepare_gthreads(root, arch):
     # GCC otherwise omits thread-local destructor registration. Keep the
     # freestanding default and honor an explicit -fno-use-cxa-atexit.
+    cc1plus = "%{!ffreestanding:%{!fuse-cxa-atexit:%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"
+    if arch == "m68k":
+        # The hosted runtime needs native compare-and-swap. Select 68020
+        # instructions for the hosted default without changing the stack ABI.
+        cpu = "march=*|mcpu*|m680*|mc680*|m683*|m52*|m53*|m54*|mcf*|mfidoa"
+        cc1plus += (
+            " %{!ffreestanding:%{!mmintelf:%{!-ptos-basepage-entry:"
+            "%{" + cpu + ":;:-m68020 %{mhard-float|m68881|msoft-float:;:-msoft-float}}}}}"
+        )
     replace(root, "gcc/gcc.cc", '#define CC1PLUS_SPEC ""',
-            '#define CC1PLUS_SPEC "%{!ffreestanding:%{!fuse-cxa-atexit:'
-            '%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"')
+            f'#define CC1PLUS_SPEC "{cc1plus}"')
 
     # pt/libc supplies these pthread functions in its static libc archive.
     # Do not let weak references suppress extraction from that archive.
@@ -378,7 +386,7 @@ def main():
         prepare_gcc(args.source, args.arch)
         if (args.source / "gcc/BASE-VER").read_text().strip() == "16.2.0":
             prepare_libstdcxx(args.source)
-            prepare_gthreads(args.source)
+            prepare_gthreads(args.source, args.arch)
             patch = Path(__file__).with_name("patches") / "gcc-16.2.0-ptos-filesystem.patch"
             with patch.open() as stream:
                 subprocess.run(["patch", "-d", str(args.source), "-p1", "--batch", "--silent"],
