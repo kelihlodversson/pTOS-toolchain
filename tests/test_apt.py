@@ -36,15 +36,18 @@ if command == 'curl':
     Path(args[args.index('-o') + 1]).touch()
 elif command == 'apt-cache':
     if args[0] == 'madison':
-        version = os.environ['META_VERSION'] if args[1] == 'ptos-toolchain' else '0.1.0'
-        if version:
+        versions = [os.environ['META_VERSION']] if args[1] == 'ptos-toolchain' else ['0.2.0', '0.1.0']
+        for version in filter(None, versions):
             print(f'{args[1]} | {version} | fixture stable/main amd64 Packages')
     # Deliberately return success and no output for `show`.
 elif command == 'sudo':
     if args[0] == 'tee':
         sys.stdin.read()
-    elif args[:3] == ['apt-get', 'install', '-y']:
-        Path(os.environ['INSTALL_LOG']).write_text('\\n'.join(args[3:]))
+    elif args[0] == 'apt-get' and 'install' in args:
+        install = args.index('install')
+        Path(os.environ['INSTALL_LOG']).write_text('\\n'.join(args[install + 2:]))
+        if args[1:2] == ['-o'] and args[2].startswith('Dir::Etc::Preferences='):
+            Path(os.environ['PREFERENCES_LOG']).write_text(Path(args[2].split('=', 1)[1]).read_text())
 elif command == 'bash':
     if args[0] == 'packaging/release-version.sh':
         print('0.1.0')
@@ -59,14 +62,21 @@ else:
             for meta in ('', '0.2.0', '0.1.0'):
                 with self.subTest(metapackage_version=meta):
                     log = root / 'installed'
+                    preferences = root / 'preferences'
                     env = dict(os.environ, PATH=f'{commands}:{os.environ["PATH"]}',
                                APT_REPOSITORY_URL='https://fixture.invalid', RELEASE_TAG='v0.1.0',
-                               META_VERSION=meta, INSTALL_LOG=str(log))
+                               META_VERSION=meta, INSTALL_LOG=str(log), PREFERENCES_LOG=str(preferences))
                     subprocess.run(['/bin/bash', 'packaging/test-apt.sh'], cwd=PROJECT,
                                    env=env, check=True, capture_output=True, text=True)
                     expected = (['ptos-toolchain=0.1.0'] if meta == '0.1.0' else
                                 ['ptos-sdk-m68k=0.1.0', 'ptos-sdk-arm=0.1.0', 'ptos-sdk-x86-64=0.1.0'])
                     self.assertEqual(log.read_text().splitlines(), expected)
+                    if meta == '0.1.0':
+                        self.assertEqual(preferences.read_text(),
+                                         'Package: ptos-sdk-m68k ptos-sdk-arm ptos-sdk-x86-64\n'
+                                         'Pin: version 0.1.0\nPin-Priority: 1001\n')
+                    else:
+                        self.assertFalse(preferences.exists())
 
     def package(self, root, name, version, payload='hello', depends=None):
         stage = root / 'stage'
