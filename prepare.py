@@ -275,20 +275,68 @@ def prepare_libstdcxx(root):
                         "#ifndef __ptos__\n" + declaration + "#endif\n")
 
 
-def prepare_gthreads(root, arch):
+def prepare_m68k_hosted_driver(root):
+    # Select the hosted CPU before GCC chooses assembler flags and multilibs.
+    driver = "gcc/cp/g++spec.cc"
+    replace(root, driver, "  bool explicit_ptos_entry = false;\n", """\
+  bool explicit_ptos_entry = false;
+  bool freestanding = false;
+  bool legacy = false;
+  bool explicit_cpu = false;
+  bool explicit_float = false;
+""")
+    replace(root, driver, "\tcase OPT__ptos_basepage_entry:\n", """\
+	case OPT__ptos_basepage_entry:
+	  legacy |= decoded_options[i].opt_index == OPT__ptos_basepage_entry;
+""")
+    replace(root, driver, "\tcase OPT_static_libstdc__:\n", """\
+	case OPT_ffreestanding:
+	  freestanding = decoded_options[i].value != 0;
+	  break;
+
+	case OPT_fhosted:
+	  freestanding = decoded_options[i].value == 0;
+	  break;
+
+	case OPT_mmintelf:
+	  legacy = true;
+	  break;
+
+	case OPT_mcpu_:
+	case OPT_march_:
+	case OPT_m68020_40:
+	case OPT_m68020_60:
+	  explicit_cpu = true;
+	  break;
+
+	case OPT_m68881:
+	case OPT_mhard_float:
+	case OPT_msoft_float:
+	  explicit_float = true;
+	  break;
+
+	case OPT_static_libstdc__:
+""")
+    replace(root, driver, "  num_args += default_ptos_entry;\n", """\
+  bool default_ptos_cpu = !freestanding && !legacy && !explicit_cpu;
+  bool default_ptos_float = default_ptos_cpu && !explicit_float;
+  num_args += default_ptos_entry + default_ptos_cpu + default_ptos_float;
+""")
+    replace(root, driver, "  new_decoded_options[j++] = decoded_options[i++];\n", """\
+  new_decoded_options[j++] = decoded_options[i++];
+  if (default_ptos_cpu)
+    generate_option (OPT_mcpu_, "68020", 1, CL_DRIVER, &new_decoded_options[j++]);
+  if (default_ptos_float)
+    generate_option (OPT_msoft_float, NULL, 1, CL_DRIVER, &new_decoded_options[j++]);
+""")
+
+
+def prepare_gthreads(root):
     # GCC otherwise omits thread-local destructor registration. Keep the
     # freestanding default and honor an explicit -fno-use-cxa-atexit.
-    cc1plus = "%{!ffreestanding:%{!fuse-cxa-atexit:%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"
-    if arch == "m68k":
-        # The hosted runtime needs native compare-and-swap. Select 68020
-        # instructions for the hosted default without changing the stack ABI.
-        cpu = "march=*|mcpu*|m680*|mc680*|m683*|m52*|m53*|m54*|mcf*|mfidoa"
-        cc1plus += (
-            " %{!ffreestanding:%{!mmintelf:%{!-ptos-basepage-entry:"
-            "%{" + cpu + ":;:-m68020 %{mhard-float|m68881|msoft-float:;:-msoft-float}}}}}"
-        )
     replace(root, "gcc/gcc.cc", '#define CC1PLUS_SPEC ""',
-            f'#define CC1PLUS_SPEC "{cc1plus}"')
+            '#define CC1PLUS_SPEC "%{!ffreestanding:%{!fuse-cxa-atexit:'
+            '%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"')
 
     # pt/libc supplies these pthread functions in its static libc archive.
     # Do not let weak references suppress extraction from that archive.
@@ -386,7 +434,9 @@ def main():
         prepare_gcc(args.source, args.arch)
         if (args.source / "gcc/BASE-VER").read_text().strip() == "16.2.0":
             prepare_libstdcxx(args.source)
-            prepare_gthreads(args.source, args.arch)
+            prepare_gthreads(args.source)
+            if args.arch == "m68k":
+                prepare_m68k_hosted_driver(args.source)
             patch = Path(__file__).with_name("patches") / "gcc-16.2.0-ptos-filesystem.patch"
             with patch.open() as stream:
                 subprocess.run(["patch", "-d", str(args.source), "-p1", "--batch", "--silent"],
