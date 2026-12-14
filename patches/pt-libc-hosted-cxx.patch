@@ -82,6 +82,14 @@ index 1a9dfb8..14d9b05 100644
 +lldiv_t lldiv(long long numer, long long denom);
 +
  div_t div(int __numer, int __denom) __attribute__ ((__const__));
+diff --git a/include/sys/stat.h b/include/sys/stat.h
+index ecd94b3..ff0409b 100644
+--- a/include/sys/stat.h
++++ b/include/sys/stat.h
+@@ -29,2 +29,3 @@
+
++#include <stddef.h>
+ #include <stdint.h>
 diff --git a/include/time.h b/include/time.h
 index 6ff0c77..fabff78 100644
 --- a/include/time.h
