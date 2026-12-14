@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -72,7 +73,13 @@ def run(arch, prefix, kernel, disk_builder, work):
                         break
                 time.sleep(0.1)
             if serial.exists():
-                print(serial.read_text(errors="replace")[-8000:])
+                boot_log = serial.read_text(errors="replace")
+                print(boot_log[-8000:])
+                addresses = sorted(set(re.findall(r"process fault:[^\n]*\bpc=(0x[0-9a-fA-F]+)", boot_log)))
+                if addresses:
+                    executable = "RUNTIME.TOS" if "C++20 launcher: baseline exit status 0" in boot_log else "PROBE.TOS"
+                    subprocess.run([f"{driver}-addr2line", "-fCe", stage / executable, *addresses],
+                                   check=False)
             raise RuntimeError(f"{arch}: hosted C++20 probe failed in QEMU\n"
                                + (work / "qemu.log").read_text(errors="replace")[-2000:])
         finally:

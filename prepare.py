@@ -354,6 +354,62 @@ def prepare_gthreads(root):
 """))
 
 
+def prepare_m68k_unwinder(root):
+    # pt/libc's pthread_once has an exception cleanup. Using it to create
+    # the SJLJ context key recursively registers another unwind frame.
+    path = "libgcc/unwind-sjlj.c"
+    replace(root, path, """\
+static __gthread_key_t fc_key;
+static int use_fc_key = -1;
+
+static void
+fc_key_init (void)
+{
+  use_fc_key = __gthread_key_create (&fc_key, 0) == 0;
+}
+
+static void
+fc_key_init_once (void)
+{
+  static __gthread_once_t once = __GTHREAD_ONCE_INIT;
+  if (__gthread_once (&once, fc_key_init) != 0 || use_fc_key < 0)
+    use_fc_key = 0;
+}
+""".rstrip("\n"), """\
+static __gthread_key_t fc_key;
+static int use_fc_key __attribute__((aligned (4))) = -1;
+
+static int
+fc_key_enabled (void)
+{
+  static __gthread_mutex_t lock = __GTHREAD_MUTEX_INIT;
+  int enabled = __atomic_load_n (&use_fc_key, __ATOMIC_ACQUIRE);
+  if (enabled < 0)
+    {
+      __gthread_mutex_lock (&lock);
+      enabled = __atomic_load_n (&use_fc_key, __ATOMIC_RELAXED);
+      if (enabled < 0)
+        {
+          enabled = __gthread_key_create (&fc_key, 0) == 0;
+          __atomic_store_n (&use_fc_key, enabled, __ATOMIC_RELEASE);
+        }
+      __gthread_mutex_unlock (&lock);
+    }
+  return enabled;
+}
+""".rstrip("\n"))
+    file = root / path
+    source = file.read_text()
+    marker = """\
+  if (use_fc_key < 0)
+    fc_key_init_once ();
+
+  if (use_fc_key)"""
+    if source.count(marker) != 3:
+        raise ValueError(f"{file}: expected three SJLJ context lookups")
+    file.write_text(source.replace(marker, "  if (fc_key_enabled ())"))
+
+
 def prepare_arm_unwinder(root):
     # pTOS loads static applications by rebasing absolute relocation slots.
     # Use the executable's EHABI table directly, without the optional weak
@@ -385,6 +441,8 @@ def main():
                                stdin=stream, check=True)
             if args.arch == "arm":
                 prepare_arm_unwinder(args.source)
+            elif args.arch == "m68k":
+                prepare_m68k_unwinder(args.source)
             (args.source / ".ptos-posix").touch()
 
 
