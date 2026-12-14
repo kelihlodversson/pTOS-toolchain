@@ -125,7 +125,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kelihlodversson/pTOS
-          ref: 637c5510c1a2dff2b8e16add918a34dc5a0ae96d
+          ref: cd651cbde6167a737a28c1fc3f4f65c225a850a0
           path: .work/ptos
           submodules: recursive
       - name: Validate requested versions

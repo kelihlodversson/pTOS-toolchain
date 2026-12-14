@@ -1,21 +1,18 @@
-diff -ru --strip-trailing-cr a/include/errno.h b/include/errno.h
+diff --git a/include/errno.h b/include/errno.h
+index ef18197..c85f8ea 100644
 --- a/include/errno.h
 +++ b/include/errno.h
-@@ -39,3 +39,49 @@
- #define EINPROGRESS 325
- #define EAGAIN 326
+@@ -60 +60,41 @@ int *__errno_location(void);
  #define EWOULDBLOCK EAGAIN
 +
 +/* FreeMiNT userspace error numbers used by <system_error>. */
 +#define E2BIG 125
 +#define EADDRNOTAVAIL 311
 +#define EBADMSG 114
-+#define EBUSY 2
 +#define ECANCELED 351
 +#define ECHILD 21
 +#define ECONNABORTED 315
 +#define ECONNRESET 316
-+#define EDEADLK 22
 +#define EFBIG 71
 +#define EHOSTUNREACH 323
 +#define EIDRM 115
@@ -41,60 +38,42 @@ diff -ru --strip-trailing-cr a/include/errno.h b/include/errno.h
 +#define ENOTSUP 350
 +#define ENOTTY 87
 +#define ENXIO 46
-+#define EOVERFLOW 122
 +#define EOWNERDEAD 352
-+#define EPERM 38
 +#define EPROTO 123
 +#define EROFS 13
 +#define ESPIPE 6
-+#define ESRCH 20
 +#define ETIME 124
 +#define ETXTBSY 70
-+#define EXDEV 48
-diff -ru --strip-trailing-cr a/include/stdio.h b/include/stdio.h
+diff --git a/include/stdio.h b/include/stdio.h
+index 0b3f3d9..b00824d 100644
 --- a/include/stdio.h
 +++ b/include/stdio.h
-@@ -136,11 +136,15 @@
- int fcloseall(void);
- size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream);
+@@ -138,2 +138,5 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream);
  size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 +typedef long fpos_t;
 +int fgetpos(FILE *fp, fpos_t *pos);
 +int fsetpos(FILE *fp, const fpos_t *pos);
  int fseek(FILE *fp, long offset, int origin);
- long ftell(FILE *stream);
- void rewind(FILE *stream);
- 
+@@ -143,2 +146,3 @@ void rewind(FILE *stream);
  int setvbuf(FILE *stream, char *buf, int mode, size_t size);
 +void setbuf(FILE *stream, char *buf);
- 
- int fputs(const char *s, FILE *stream);
- int puts(const char *s);
-@@ -152,7 +156,7 @@
- char* fgets(char *s, int n, FILE *stream);
- int getc(FILE *stream);
+
+@@ -154,3 +158,3 @@ int getc(FILE *stream);
  /* No gets() anymore! */
 -#define getchar()  fgetc(stdin)
 +int getchar(void);
  int ungetc(int c, FILE *stream);
- 
- int scanf(const char *format, ...);
-diff -ru --strip-trailing-cr a/include/stdlib.h b/include/stdlib.h
+diff --git a/include/stdlib.h b/include/stdlib.h
+index 1a9dfb8..14d9b05 100644
 --- a/include/stdlib.h
 +++ b/include/stdlib.h
-@@ -81,6 +81,8 @@
- 
- int abs(int n);
+@@ -83,2 +83,4 @@ int abs(int n);
  long labs(long n);
 +long long llabs(long long n);
 +#define MB_CUR_MAX 1
- 
- #define abs(j)  ((j) > 0 ? (j) : -(j))
- 
-@@ -99,6 +101,13 @@
- # define __ldiv_t_defined	1
- #endif
- 
+
+@@ -101,2 +103,9 @@ typedef struct {
+
 +typedef struct {
 +    long long quot;
 +    long long rem;
@@ -103,47 +82,51 @@ diff -ru --strip-trailing-cr a/include/stdlib.h b/include/stdlib.h
 +lldiv_t lldiv(long long numer, long long denom);
 +
  div_t div(int __numer, int __denom) __attribute__ ((__const__));
- ldiv_t ldiv(long int __numer, long int __denom) __attribute__ ((__const__));
- 
-diff -ru --strip-trailing-cr a/include/time.h b/include/time.h
+diff --git a/include/sys/stat.h b/include/sys/stat.h
+index ecd94b3..57af097 100644
+--- a/include/sys/stat.h
++++ b/include/sys/stat.h
+@@ -29,2 +29,3 @@
+
++#include <stddef.h>
+ #include <stdint.h>
+@@ -72,2 +73,4 @@ struct stat64
+ #define S_ISLNK(m)  (((m) & S_IFMT) == S_IFLNK)
++#define S_ISBLK(m)  (((m) & S_IFMT) == S_IFBLK)
++#define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
+
+diff --git a/include/time.h b/include/time.h
+index 6ff0c77..fabff78 100644
 --- a/include/time.h
 +++ b/include/time.h
-@@ -39,6 +39,12 @@
- 	int tm_isdst;       /* daylight saving time */
- };
- 
-+struct timespec
-+{
-+	time_t tv_sec;
-+	long tv_nsec;
-+};
-+
- struct timeval
- {
- 	time_t tv_sec;			/* seconds */
-@@ -54,6 +60,7 @@
- extern long timezone;
- extern char* tzname[2];
- 
+@@ -74,2 +74,3 @@ extern char* tzname[2];
+
 +double difftime(time_t end, time_t start);
  time_t time(time_t *tloc);
- void tzset(void);
- clock_t clock(void);
-diff -ru --strip-trailing-cr a/include/unistd.h b/include/unistd.h
+diff --git a/include/unistd.h b/include/unistd.h
+index 55e7209..0d1d5fe 100644
 --- a/include/unistd.h
 +++ b/include/unistd.h
-@@ -10,6 +10,7 @@
- ssize_t write (__ptos_fd_t __fd, __const void *__buf, size_t __n);
- __ptos_fd_t open(const char *filename, int access, ...);
+@@ -3,2 +3,6 @@
+
++#define _POSIX_TIMEOUTS 200809L
++#define _POSIX_TIMERS 200809L
++#define _POSIX_MONOTONIC_CLOCK 200809L
++
+ #ifdef __cplusplus
+@@ -12,2 +16,3 @@ __ptos_fd_t open(const char *filename, int access, ...);
  int close(__ptos_fd_t fd);
 +__ptos_fd_t dup(__ptos_fd_t fd);
  int unlink(const char *filename);
- off_t lseek(__ptos_fd_t fd, off_t offset, int whence);
- void _exit (int __status) __attribute__ ((__noreturn__));
-diff -ru --strip-trailing-cr a/sources/atexit.c b/sources/atexit.c
+@@ -19,2 +24,3 @@ unsigned int sleep (unsigned int __seconds);
+ char* getcwd(char* buffer, size_t bufflen);
++char *__ptos_getcwd_for_drive(char *buffer, size_t capacity, short drive);
+ int rmdir(const char *);
+diff --git a/sources/atexit.c b/sources/atexit.c
+index b7d8b39..55536e8 100644
 --- a/sources/atexit.c
 +++ b/sources/atexit.c
-@@ -1,35 +1,78 @@
+@@ -1,35 +1,118 @@
 -/* from Dale Schumacher's dLibs */
 -/* heavily modified by ers and jrb */
 -/* and separated from main.c 5/5/92 sb */
@@ -151,19 +134,22 @@ diff -ru --strip-trailing-cr a/sources/atexit.c b/sources/atexit.c
 + * Process exit handlers for ISO C and the C++ ABI.
 + * Based on libcmini's atexit implementation from Dale Schumacher's dLibs.
 + */
- 
+
 -#include <stddef.h>
 +#include <stdint.h>
  #include <stdlib.h>
  #include "lib.h"
- 
++#ifdef __PTLIBC_NATIVE_THREADS
++#include "thread_internal.h"
++#endif
+
 +struct exit_handler {
 +    ExitFn function;
 +    void (*destructor)(void *);
 +    void *object;
 +    void *dso;
 +};
- 
+
 -/* register a function for execution on termination
 - * Ansi requires atleast 32 entries, we make it dynamic and hope
 - * it meets the ansi requirement
@@ -183,34 +169,58 @@ diff -ru --strip-trailing-cr a/sources/atexit.c b/sources/atexit.c
 -	if (new_at_exit == NULL)
 -		/* failure */
 -		return -1;
+-
+-	_at_exit = new_at_exit;
+-	_at_exit[_num_at_exit++] = func;
+-
+-	/* success */
+-	return 0;
 +/* crtbegin supplies a strong definition when GCC defaults to __cxa_atexit. */
 +void *__dso_handle __attribute__((weak, visibility("hidden")));
 +
 +static struct exit_handler *handlers;
 +static size_t handler_count;
 +
++#ifdef __PTLIBC_NATIVE_THREADS
++static uint32_t handler_lock __attribute__((aligned(4)));
++#endif
++
++static void lock_handlers(void)
++{
++#ifdef __PTLIBC_NATIVE_THREADS
++    if (__ptos_threads_started)
++        (void)__ptos_lock_timed(&handler_lock, CLOCK_MONOTONIC, NULL);
++#endif
++}
++
++static void unlock_handlers(void)
++{
++#ifdef __PTLIBC_NATIVE_THREADS
++    if (__ptos_threads_started)
++        __ptos_unlock(&handler_lock);
++#endif
++}
++
 +static int register_handler(struct exit_handler handler)
 +{
-+    struct exit_handler *entries;
-+    if (handler_count == SIZE_MAX / sizeof(*handlers))
-+        return -1;
++    struct exit_handler *entries = NULL;
 +
-+    entries = realloc(handlers, (handler_count + 1) * sizeof(*entries));
-+    if (!entries)
-+        return -1;
-+
-+    handlers = entries;
-+    handlers[handler_count++] = handler;
-+    return 0;
++    lock_handlers();
++    if (handler_count < SIZE_MAX / sizeof(*handlers))
++        entries = realloc(handlers, (handler_count + 1) * sizeof(*entries));
++    if (entries) {
++        handlers = entries;
++        handlers[handler_count++] = handler;
++    }
++    unlock_handlers();
++    return entries ? 0 : -1;
 +}
 +
 +int atexit(ExitFn function)
 +{
 +    return register_handler((struct exit_handler){ .function = function });
 +}
- 
--	_at_exit = new_at_exit;
--	_at_exit[_num_at_exit++] = func;
++
 +int __cxa_atexit(void (*destructor)(void *), void *object, void *dso)
 +{
 +    return register_handler((struct exit_handler){
@@ -220,48 +230,59 @@ diff -ru --strip-trailing-cr a/sources/atexit.c b/sources/atexit.c
 +
 +void __cxa_finalize(void *dso)
 +{
-+    size_t i = handler_count;
++    size_t i;
++
++    lock_handlers();
++    i = handler_count;
 +    while (i > 0) {
 +        struct exit_handler handler = handlers[--i];
 +        if (handler.destructor && (!dso || dso == handler.dso)) {
 +            handlers[i].destructor = NULL;
++            unlock_handlers();
 +            handler.destructor(handler.object);
++            lock_handlers();
++            if (i > handler_count)
++                i = handler_count;
 +        }
 +    }
++    unlock_handlers();
 +}
- 
--	/* success */
--	return 0;
++
 +void __call_exit_handlers(void)
 +{
++    lock_handlers();
 +    while (handler_count > 0) {
 +        struct exit_handler handler = handlers[--handler_count];
++        unlock_handlers();
 +        if (handler.destructor)
 +            handler.destructor(handler.object);
 +        else if (handler.function)
 +            handler.function();
++        lock_handlers();
 +    }
++    unlock_handlers();
 +}
 +
 +void __free_exit_handlers(void)
 +{
-+    struct exit_handler *entries = handlers;
++    struct exit_handler *entries;
++
++    lock_handlers();
++    entries = handlers;
 +    handlers = NULL;
++    handler_count = 0;
++    unlock_handlers();
 +    free(entries);
  }
-diff -ru --strip-trailing-cr a/sources/close.c b/sources/close.c
+diff --git a/sources/close.c b/sources/close.c
+index 99bcfc7..40acd22 100644
 --- a/sources/close.c
 +++ b/sources/close.c
-@@ -1,5 +1,6 @@
- #include <mint/osbind.h>
+@@ -2,2 +2,3 @@
  #include <stdio.h>
 +#include <unistd.h>
  #include <errno.h>
- #include "lib.h"
- 
-@@ -17,3 +18,14 @@
-     }
-     return 0;
+@@ -19 +20,12 @@ int close(__ptos_fd_t fd)
  }
 +
 +__ptos_fd_t dup(__ptos_fd_t fd)
@@ -274,19 +295,17 @@ diff -ru --strip-trailing-cr a/sources/close.c b/sources/close.c
 +    }
 +    return result;
 +}
-diff -ru --strip-trailing-cr a/sources/exit.c b/sources/exit.c
+diff --git a/sources/exit.c b/sources/exit.c
+index 46fee16..b57cc47 100644
 --- a/sources/exit.c
 +++ b/sources/exit.c
-@@ -11,39 +11,24 @@
- #include <mint/mintbind.h>
- #include "lib.h"
- 
+@@ -16,4 +16,2 @@ void __ptos_run_tls_destructors(void);
+
 -ExitFn *_at_exit = NULL;
 -int _num_at_exit = 0;
  #ifdef __ELF__
- ExitFn __libc_rtld_fini;
- #endif
- 
+@@ -22,12 +20,2 @@ ExitFn __libc_rtld_fini;
+
 -static void run_exit_handlers(void)
 -{
 -    /* Pop before invoking: recursive exit cannot execute a callback twice.
@@ -298,58 +317,53 @@ diff -ru --strip-trailing-cr a/sources/exit.c b/sources/exit.c
 -}
 -
  void exit(int status)
- {
+@@ -35,3 +23,2 @@ void exit(int status)
      long result;
 -    ExitFn *functions;
+ #ifdef __PTLIBC_NATIVE_THREADS
+@@ -39,3 +26,3 @@ void exit(int status)
+ #endif
 -    run_exit_handlers();
 +    __call_exit_handlers();
  #ifdef __ELF__
-     if (__libc_rtld_fini) {
-         ExitFn fini = __libc_rtld_fini;
-         __libc_rtld_fini = NULL;
+@@ -45,3 +32,3 @@ void exit(int status)
          fini();
 -        run_exit_handlers();
 +        __call_exit_handlers();
      }
- #endif
- 
+@@ -49,5 +36,3 @@ void exit(int status)
+
 -    functions = _at_exit;
 -    _at_exit = NULL;
 -    free(functions); /* CLONE_VM peers may keep the address space alive. */
 +    __free_exit_handlers(); /* CLONE_VM peers may keep the address space alive. */
- 
-     result = Ptermgrp(status);
-     if (result == -32L || result == -25L)
-diff -ru --strip-trailing-cr a/sources/fgetc.c b/sources/fgetc.c
+
+diff --git a/sources/fgetc.c b/sources/fgetc.c
+index 8a8e36e..5e813c8 100644
 --- a/sources/fgetc.c
 +++ b/sources/fgetc.c
-@@ -37,3 +37,8 @@
- 	return ch;
- }
+@@ -39 +39,6 @@ int fgetc(FILE *stream)
  int getc(FILE *stream) __attribute__((alias("fgetc")));
 +
 +int getchar(void)
 +{
 +	return fgetc(stdin);
 +}
-diff -ru --strip-trailing-cr a/sources/free.c b/sources/free.c
+diff --git a/sources/free.c b/sources/free.c
+index 1ab94a3..a7eec3a 100644
 --- a/sources/free.c
 +++ b/sources/free.c
-@@ -66,6 +66,6 @@
- 	{
- 		prev->prev->next = r->next;
+@@ -75,3 +75,3 @@ void free(void *param)
  		r->next->prev = prev->prev;
 -		Mfree(prev);
 +		Mfree(SBRK_BASE(prev));
  	}
- }
-diff -ru --strip-trailing-cr a/sources/fseek.c b/sources/fseek.c
+diff --git a/sources/fseek.c b/sources/fseek.c
+index 567ca92..f78a202 100644
 --- a/sources/fseek.c
 +++ b/sources/fseek.c
-@@ -33,3 +33,17 @@
- 	return 0;
- }
- 
+@@ -35 +35,15 @@ int fseek(FILE *fp, long offset, int origin)
+
 +
 +int fgetpos(FILE *fp, fpos_t *pos)
 +{
@@ -364,24 +378,58 @@ diff -ru --strip-trailing-cr a/sources/fseek.c b/sources/fseek.c
 +{
 +	return fseek(fp, *pos, SEEK_SET);
 +}
-diff -ru --strip-trailing-cr a/sources/labs.c b/sources/labs.c
+diff --git a/sources/getcwd.c b/sources/getcwd.c
+index ebf23dd..545f3ee 100644
+--- a/sources/getcwd.c
++++ b/sources/getcwd.c
+@@ -38,3 +38,3 @@ static long legacy_getcwd(char *buffer, size_t capacity, short drive)
+
+-char* getcwd(char* buffer, size_t bufflen)
++char *__ptos_getcwd_for_drive(char *buffer, size_t bufflen, short drive)
+ {
+@@ -44,6 +44,5 @@ char* getcwd(char* buffer, size_t bufflen)
+     size_t capacity = grow ? LEGACY_PATH_SIZE + 2 : bufflen;
+-    short drive;
+     long result;
+
+-    if ((long)bufflen < 0 || capacity < 3)
++    if ((long)bufflen < 0 || capacity < 4)
+     {
+@@ -60,4 +59,2 @@ char* getcwd(char* buffer, size_t bufflen)
+
+-    /* Use the same alias for the CWD query and the drive prefix. */
+-    drive = Dgetdrv();
+     for (;;)
+@@ -97,3 +94,13 @@ char* getcwd(char* buffer, size_t bufflen)
+     buffer[1] = ':';
++    if (!buffer[2]) {
++        buffer[2] = '\\';
++        buffer[3] = 0;
++    }
+     return buffer;
+ }
++
++char *getcwd(char *buffer, size_t bufflen)
++{
++    /* Use the same alias for the CWD query and the drive prefix. */
++    return __ptos_getcwd_for_drive(buffer, bufflen, Dgetdrv());
++}
+diff --git a/sources/labs.c b/sources/labs.c
+index 454d816..f20d13f 100644
 --- a/sources/labs.c
 +++ b/sources/labs.c
-@@ -14,3 +14,8 @@
- {
-     return (n < 0) ? -n : n;
+@@ -16 +16,6 @@ labs(long n)
  }
 +
 +long long llabs(long long n)
 +{
 +	return n < 0 ? -n : n;
 +}
-diff -ru --strip-trailing-cr a/sources/ldiv.c b/sources/ldiv.c
+diff --git a/sources/ldiv.c b/sources/ldiv.c
+index 3244154..0c4162c 100644
 --- a/sources/ldiv.c
 +++ b/sources/ldiv.c
-@@ -25,3 +25,9 @@
- 	return res;
- }
+@@ -27 +27,7 @@ ldiv_t ldiv(long num, long denom)
  #endif
 +
 +lldiv_t lldiv(long long numer, long long denom)
@@ -389,116 +437,89 @@ diff -ru --strip-trailing-cr a/sources/ldiv.c b/sources/ldiv.c
 +	lldiv_t result = { numer / denom, numer % denom };
 +	return result;
 +}
-diff -ru --strip-trailing-cr a/sources/lib.h b/sources/lib.h
+diff --git a/sources/lib.h b/sources/lib.h
+index cfb777a..9df92e1 100644
 --- a/sources/lib.h
 +++ b/sources/lib.h
-@@ -20,6 +20,10 @@
- 
- /* automagically called, either on entry to main(), or by use of .init_array */
+@@ -22,2 +22,6 @@ void _setstack(char *);
  void __main (void);
 +void __call_exit_handlers(void);
 +void __free_exit_handlers(void);
 +int __cxa_atexit(void (*destructor)(void *), void *object, void *dso);
 +void __cxa_finalize(void *dso);
- 
- /* definitions needed in FILE related functions (fopen, fseek etc.) */
- 
-diff -ru --strip-trailing-cr a/sources/mallint.h b/sources/mallint.h
+
+diff --git a/sources/mallint.h b/sources/mallint.h
+index a7edf2e..5a8c5c3 100644
 --- a/sources/mallint.h
 +++ b/sources/mallint.h
-@@ -18,12 +18,14 @@
- 	/* unsigned long alloc_size; */
- };
- 
+@@ -20,8 +20,10 @@ struct mem_chunk
+
 -#define MALLOC_ALIGNMENT 4
 +#define MALLOC_ALIGNMENT (__BIGGEST_ALIGNMENT__ > 4 ? __BIGGEST_ALIGNMENT__ : 4)
  #define ALLOC_EXTRA ((sizeof(struct mem_chunk) + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1))
- 
+
 -#define SBRK_EXTRA ((sizeof(struct mem_chunk) + sizeof(size_t) + (MALLOC_ALIGNMENT - 1)) & ~(MALLOC_ALIGNMENT - 1))
 +#define SBRK_EXTRA ((sizeof(struct mem_chunk) + sizeof(size_t) + sizeof(void *) + (MALLOC_ALIGNMENT - 1)) & ~(MALLOC_ALIGNMENT - 1))
  #define SBRK_SIZE(ch) (*(size_t *)((char *)(ch) + sizeof(*(ch))))
- 
+
 +#define SBRK_BASE(ch) (*(void **)((char *)(ch) + sizeof(*(ch)) + sizeof(size_t)))
 +
  /* linked list of free blocks */
- extern struct mem_chunk _mchunk_free_list;
- 
-diff -ru --strip-trailing-cr a/sources/malloc.c b/sources/malloc.c
+diff --git a/sources/malloc.c b/sources/malloc.c
+index 9906906..6f2784d 100644
 --- a/sources/malloc.c
 +++ b/sources/malloc.c
-@@ -1,5 +1,6 @@
- #include <stddef.h>	/* for size_t */
+@@ -2,2 +2,3 @@
  #include <stdlib.h>
 +#include <stdint.h>
  #include <string.h>
- #include <mint/osbind.h>
- #include <errno.h>
-@@ -26,6 +27,11 @@
- 	nf_debugprintf("malloc %lu -> ", n);
+@@ -32,3 +33,8 @@ void *malloc(size_t n)
  #endif
- 	/* add a mem_chunk to required size and round up */
+-	/* add a mem_chunk to required size and round up */
++	/* Leave room for the chunk headers, page rounding and base alignment. */
 +	if (n > SIZE_MAX - ALLOC_EXTRA - SBRK_EXTRA - 8192 - 2 * MALLOC_ALIGNMENT)
 +	{
 +		errno = ENOMEM;
 +		return NULL;
 +	}
  	n = ALLOC_EXTRA + ((n + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1));
- 
- 	/* look for first block big enough in free list */
-@@ -38,6 +44,7 @@
- 	if (q == head)
- 	{
+@@ -47,2 +53,3 @@ void *malloc(size_t n)
  		size_t const page_size = 8192;
 +		void *base;
  		if ((n + SBRK_EXTRA) > MINHUNK)
- 		{
- 			sz = n;
-@@ -51,8 +58,8 @@
- 
- 		sz = (sz + page_size - 1) & -page_size;
- 
+@@ -60,4 +67,4 @@ void *malloc(size_t n)
+
 -		q = (struct mem_chunk *) Malloc(sz);
 -		if (q == NULL) /* can't alloc any more? */
 +		base = (void *) Malloc(sz + MALLOC_ALIGNMENT - 1);
 +		if (!base) /* can't alloc any more? */
  		{
- 			errno = ENOMEM;
- #if MALLOC_DEBUG
-@@ -61,6 +68,11 @@
- 			return NULL;
- 		}
- 
+@@ -71,2 +78,7 @@ void *malloc(size_t n)
+
 +		/* GEMDOS may return only a four-byte aligned address. */
 +		q = (struct mem_chunk *)(((uintptr_t)base + MALLOC_ALIGNMENT - 1) &
 +		                         -(uintptr_t)MALLOC_ALIGNMENT);
 +		SBRK_BASE(q) = base;
 +
  		/* Note: q may be below the highest allocated chunk */
- 		p = head->next;
- 		while (p != head && q > p)
-diff -ru --strip-trailing-cr a/sources/realloc.c b/sources/realloc.c
+diff --git a/sources/realloc.c b/sources/realloc.c
+index ef5b0ef..fb9d071 100644
 --- a/sources/realloc.c
 +++ b/sources/realloc.c
-@@ -1,5 +1,6 @@
- #include <stddef.h>	/* for size_t */
+@@ -2,2 +2,3 @@
  #include <stdlib.h>
 +#include <stdint.h>
  #include <string.h>
- #include <errno.h>
- #include "mallint.h"
-@@ -39,6 +40,11 @@
- 		return NULL;
- 	}
- 
+@@ -41,2 +42,7 @@ void *realloc(void *r, size_t n)
+
 +	if (n > SIZE_MAX - 3 * ALLOC_EXTRA - MALLOC_ALIGNMENT)
 +	{
 +		__set_errno(ENOMEM);
 +		return NULL;
 +	}
  	sz = ALLOC_EXTRA + ((n + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1));
- 
- 	if (p->size > (sz + 2 * ALLOC_EXTRA))
-diff -ru --strip-trailing-cr a/sources/setlocale.c b/sources/setlocale.c
+diff --git a/sources/setlocale.c b/sources/setlocale.c
+index 9be632d..453e137 100644
 --- a/sources/setlocale.c
 +++ b/sources/setlocale.c
 @@ -1,23 +1,31 @@
@@ -514,7 +535,7 @@ diff -ru --strip-trailing-cr a/sources/setlocale.c b/sources/setlocale.c
 +#include <locale.h>
 +#include <limits.h>
 +#include <string.h>
- 
+
 -/*
 - * this is basically a dummy function as standard TOS doesn't 
 - * know about locales
@@ -533,7 +554,7 @@ diff -ru --strip-trailing-cr a/sources/setlocale.c b/sources/setlocale.c
 +        return NULL;
 +    return name;
  }
- 
+
 +struct lconv *localeconv(void)
 +{
 +    static struct lconv conventions = {
@@ -551,27 +572,170 @@ diff -ru --strip-trailing-cr a/sources/setlocale.c b/sources/setlocale.c
 +    };
 +    return &conventions;
 +}
-diff -ru --strip-trailing-cr a/sources/setvbuf.c b/sources/setvbuf.c
+diff --git a/sources/setvbuf.c b/sources/setvbuf.c
+index 6d21efe..6c62dc7 100644
 --- a/sources/setvbuf.c
 +++ b/sources/setvbuf.c
-@@ -7,3 +7,8 @@
- 	return 0;
- }
- 
+@@ -9 +9,6 @@ int setvbuf(FILE *stream, char *buf, int mode, size_t size)
+
 +
 +void setbuf(FILE *stream, char *buf)
 +{
 +	(void)setvbuf(stream, buf, buf ? _IOFBF : _IONBF, BUFSIZ);
 +}
-diff -ru --strip-trailing-cr a/sources/time.c b/sources/time.c
+diff --git a/sources/thread_tls.c b/sources/thread_tls.c
+index 7433b49..7886034 100644
+--- a/sources/thread_tls.c
++++ b/sources/thread_tls.c
+@@ -22,5 +22,6 @@ int __ptos_allocate_tls(pthread_t thread)
+     size_t alignment = tls_align < 16 ? 16 : tls_align;
++    size_t space = tls_memsz;
+     size_t overhead;
+     unsigned char *template;
+-    uintptr_t tp, start;
++    uintptr_t tp;
+     void *allocation;
+@@ -36,5 +37,12 @@ int __ptos_allocate_tls(pthread_t thread)
+     overhead = alignment * 2 + bias + 16;
+-    if (tls_memsz > SIZE_MAX - overhead)
++    if (space > SIZE_MAX - overhead)
+         return EOVERFLOW;
+-    allocation = calloc(1, tls_memsz + overhead);
++#if defined(__x86_64__)
++    /* Local-exec offsets are relative to the ELF TLS extent rounded to
++     * p_align. Align the TCB separately so its placement cannot change them. */
++    space = align_up(space + tls_skew, tls_align);
++    if (space > SIZE_MAX - overhead)
++        return EOVERFLOW;
++#endif
++    allocation = calloc(1, space + overhead);
+     if (!allocation)
+@@ -42,12 +50,11 @@ int __ptos_allocate_tls(pthread_t thread)
+
+-    start = align_up((uintptr_t)allocation + 16, alignment);
+ #if defined(__x86_64__)
+-    template = (void *)(start + tls_skew);
+-    tp = start + align_up(tls_memsz + tls_skew, alignment);
++    tp = align_up((uintptr_t)allocation + space, alignment);
++    template = (void *)(tp - space + tls_skew);
+     *(uintptr_t *)tp = tp; /* x32 local-exec code can load the self pointer from FS:0. */
+ #elif defined(__arm__)
+-    tp = start;
++    tp = align_up((uintptr_t)allocation + 16, alignment);
+     template = (void *)(tp + align_up(8, tls_align));
+ #elif defined(__m68k__)
+-    template = (void *)(start + tls_skew);
++    template = (void *)(align_up((uintptr_t)allocation + 16, alignment) + tls_skew);
+     tp = (uintptr_t)template + bias; /* GNU m68k TLS local-exec bias. */
+diff --git a/sources/time.c b/sources/time.c
+index 220b0ba..fa8f4e7 100644
 --- a/sources/time.c
 +++ b/sources/time.c
-@@ -15,3 +15,8 @@
- 	return now.tv_sec;
- }
- 
+@@ -17 +17,6 @@ time_t time(time_t *tloc)
+
 +
 +double difftime(time_t end, time_t start)
 +{
 +	return (double)end - (double)start;
++}
+diff --git a/sources/getcook.c b/sources/getcook.c
+--- a/sources/getcook.c
++++ b/sources/getcook.c
+@@ -1,44 +1,53 @@
+-#include <stddef.h>
+-#include <mint/osbind.h>
+-#include <mint/cookie.h>
+-#if defined(PTLIBC_SHARED) || defined(__x86_64__) || defined(__arm__)
+-#include <mint/mintbind.h>
+-#endif
+-
+-int Getcookie(long cookie, long *p_value)
+-{
+-#if defined(PTLIBC_SHARED) || defined(__x86_64__) || defined(__arm__)
+-    long value = 0;
+-    long result = Ssystem(S_GETCOOKIE, cookie, &value);
+-
+-    if (p_value != NULL)
+-        *p_value = result == 0 ? value : 0;
+-    return result == 0 ? C_FOUND : C_NOTFOUND;
+-#else
+-	long *cookiejar;
+-
+-	cookiejar = (long *)Setexc(0x5a0 / 4, (void (*)(void))-1);
+-	if (p_value != NULL)
+-		*p_value = 0;
+-	if (cookiejar == NULL)
+-		return C_NOTFOUND;
+-
+-	/* Use do/while here so you can match the zero entry itself */
+-	do
+-	{
+-		if (*cookiejar == cookie)
+-		{
+-			/* found it! */
+-			if (p_value != NULL)
+-				*p_value = *(cookiejar + 1);
+-
+-			/* return nonzero for success */
+-			return C_FOUND;
+-		}
+-		cookiejar += 2;
+-	} while (*cookiejar != 0);
+-
+-	/* return C_NOTFOUND (failed ) */
+-	return C_NOTFOUND;
+-#endif
+-}
++#include <errno.h>
++#include <stddef.h>
++#include <mint/osbind.h>
++#include <mint/cookie.h>
++#if defined(PTLIBC_SHARED) || defined(__x86_64__) || defined(__arm__) || defined(__ptos__)
++#include <mint/mintbind.h>
++#define PTLIBC_COOKIE_SSYSTEM 1
++#endif
++
++#if !defined(PTLIBC_SHARED) && !defined(__x86_64__) && !defined(__arm__)
++#define PTLIBC_COOKIE_JAR 1
++
++static int get_cookie_jar(long cookie, long *p_value)
++{
++    long *entry = (long *)Setexc(0x5a0 / 4, (void (*)(void))-1);
++
++    if (p_value != NULL)
++        *p_value = 0;
++    /* GEMDOS can return a negative error instead of the jar address. */
++    if (entry == NULL || (unsigned long)entry >= (unsigned long)-32768L)
++        return C_NOTFOUND;
++
++    /* Use do/while to match the zero entry itself. */
++    do {
++        if (entry[0] == cookie) {
++            if (p_value != NULL)
++                *p_value = entry[1];
++            return C_FOUND;
++        }
++        entry += 2;
++    } while (entry[0] != 0);
++
++    return C_NOTFOUND;
++}
++#endif
++
++int Getcookie(long cookie, long *p_value)
++{
++#ifdef PTLIBC_COOKIE_SSYSTEM
++    long value = 0;
++    long result = Ssystem(S_GETCOOKIE, cookie, &value);
++
++#ifdef PTLIBC_COOKIE_JAR
++    if (result == -ENOSYS)
++        return get_cookie_jar(cookie, p_value);
++#endif
++    if (p_value != NULL)
++        *p_value = result == 0 ? value : 0;
++    return result == 0 ? C_FOUND : C_NOTFOUND;
++#else
++    return get_cookie_jar(cookie, p_value);
++#endif
 +}

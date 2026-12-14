@@ -1,0 +1,228 @@
+diff --git a/libstdc++-v3/include/bits/fs_path.h b/libstdc++-v3/include/bits/fs_path.h
+index f0c8c47..6f7a21c 100644
+--- a/libstdc++-v3/include/bits/fs_path.h
++++ b/libstdc++-v3/include/bits/fs_path.h
+@@ -1227,7 +1227,7 @@ namespace __detail
+ 	  bool __add_slash = false;
+ 	  for (auto& __elem : *this)
+ 	    {
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+ 	      if (__elem._M_type() == _Type::_Root_dir)
+ 		{
+ 		  __str += __slash;
+@@ -1336,7 +1336,7 @@ namespace __detail
+   inline bool
+   path::is_absolute() const noexcept
+   {
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+     return has_root_name() && has_root_directory();
+ #else
+     return has_root_directory();
+diff --git a/libstdc++-v3/src/c++17/fs_ops.cc b/libstdc++-v3/src/c++17/fs_ops.cc
+index 454962c..ce761e3 100644
+--- a/libstdc++-v3/src/c++17/fs_ops.cc
++++ b/libstdc++-v3/src/c++17/fs_ops.cc
+@@ -123,6 +123,25 @@ fs::absolute(const path& p, error_code& ec)
+     ec = __last_system_error();
+   else
+     ret = std::move(buf);
++#elif defined __ptos__
++  if (p.has_root_name()) // Drive-relative path, e.g. D:file.
++    {
++      const auto root = p.root_name();
++      const char letter = root.native().front();
++      const short drive = letter >= 'a' ? letter - 'a' : letter - 'A';
++      std::unique_ptr<char, decltype(&::free)> cwd(
++        ::__ptos_getcwd_for_drive(nullptr, 0, drive), &::free);
++      if (!cwd)
++        ec = __last_system_error();
++      else
++        ret = path(cwd.get()) / p.relative_path();
++    }
++  else
++    {
++      ret = current_path(ec);
++      if (!ec)
++        ret /= p;
++    }
+ #else
+   ret = current_path(ec);
+   ret /= p;
+@@ -736,7 +755,7 @@ fs::current_path(error_code& ec)
+ {
+   path p;
+ #if _GLIBCXX_USE_GETCWD
+-#if defined __GLIBC__ || defined _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined __GLIBC__ || defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+   if (char_ptr cwd = char_ptr{posix::getcwd(nullptr, 0)})
+     {
+       p.assign(cwd.get());
+diff --git a/libstdc++-v3/src/c++17/fs_path.cc b/libstdc++-v3/src/c++17/fs_path.cc
+index 763d560..25617b9 100644
+--- a/libstdc++-v3/src/c++17/fs_path.cc
++++ b/libstdc++-v3/src/c++17/fs_path.cc
+@@ -45,15 +45,22 @@ static inline bool is_dir_sep(path::value_type ch)
+ {
+ #ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
+     return ch == L'/' || ch == path::preferred_separator;
++#elif defined __ptos__
++    return ch == '/' || ch == '\\';
+ #else
+     return ch == '/';
+ #endif
+ }
+
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
+-static inline bool is_disk_designator(std::wstring_view s)
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
++static inline bool is_disk_designator(std::basic_string_view<path::value_type> s)
+ {
++#ifdef __ptos__
++  return s.length() == 2 && s[1] == ':'
++    && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
++#else
+   return s.length() == 2 && s[1] == L':';
++#endif
+ }
+ #endif
+
+@@ -126,7 +133,7 @@ struct path::_Parser
+ 	while (pos < len && is_dir_sep(input[pos]))
+ 	  ++pos;
+       }
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+     else if (is_disk_designator(input.substr(0, 2)))
+       {
+ 	// got disk designator
+@@ -137,7 +144,9 @@ struct path::_Parser
+ 	    root.second.str = input.substr(2, 1);
+ 	    root.second.type = _Type::_Root_dir;
+ 	  }
+-	pos = input.find_first_not_of(L"/\\", 2);
++	pos = 2;
++	while (pos < len && is_dir_sep(input[pos]))
++	  ++pos;
+       }
+ #endif
+
+@@ -153,6 +162,8 @@ struct path::_Parser
+   {
+ #ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
+     string_view_type sep = L"/\\";
++#elif defined __ptos__
++    string_view_type sep = "/\\";
+ #else
+     char sep = '/';
+ #endif
+@@ -539,7 +550,7 @@ path::operator=(const path& p)
+ path&
+ path::operator/=(const path& __p)
+ {
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+   if (__p.is_absolute()
+       || (__p.has_root_name() && __p.root_name() != root_name()))
+     return operator=(__p);
+@@ -721,6 +732,9 @@ path::operator/=(const path& __p)
+ void
+ path::_M_append(basic_string_view<value_type> s)
+ {
++#ifdef __ptos__
++  *this /= path(s);
++#else
+   _Parser parser(s);
+   auto root_path = parser.root_path();
+
+@@ -906,6 +920,7 @@ path::_M_append(basic_string_view<value_type> s)
+       __throw_exception_again;
+     }
+ #endif
++#endif // __ptos__
+ }
+
+ // [fs.path.concat]
+@@ -933,7 +948,7 @@ path::operator+=(const path& p)
+ 	return *this += p.native();
+     }
+
+-#if _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+   if (_M_type() == _Type::_Root_name
+       || (_M_type() == _Type::_Filename && _M_pathname.size() == 1))
+     {
+@@ -1139,7 +1154,7 @@ path::_M_concat(basic_string_view<value_type> s)
+       return;
+     }
+
+-#if _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+   if (_M_type() == _Type::_Root_name
+       || (_M_type() == _Type::_Filename && _M_pathname.size() == 1))
+     {
+@@ -1772,7 +1787,13 @@ path::lexically_normal() const
+     return ret;
+   for (auto& p : *this)
+     {
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#ifdef __ptos__
++      if (p._M_type() == _Type::_Root_dir)
++        {
++          ret /= path("/");
++          continue;
++        }
++#elif defined _GLIBCXX_FILESYSTEM_IS_WINDOWS
+       // Replace each slash character in the root-name
+       if (p._M_type() == _Type::_Root_name || p._M_type() == _Type::_Root_dir)
+ 	{
+@@ -1866,7 +1887,7 @@ path::lexically_relative(const path& base) const
+   if (!has_root_directory() && base.has_root_directory())
+     return ret;
+   auto [a, b] = std::mismatch(begin(), end(), base.begin(), base.end());
+-#ifdef _GLIBCXX_FILESYSTEM_IS_WINDOWS
++#if defined _GLIBCXX_FILESYSTEM_IS_WINDOWS || defined __ptos__
+   // _GLIBCXX_RESOLVE_LIB_DEFECTS
+   // 3070. path::lexically_relative causes surprising results if a filename
+   // can also be a root-name
+diff --git a/libstdc++-v3/src/filesystem/ops-common.h b/libstdc++-v3/src/filesystem/ops-common.h
+index 304d589..f164545 100644
+--- a/libstdc++-v3/src/filesystem/ops-common.h
++++ b/libstdc++-v3/src/filesystem/ops-common.h
+@@ -181,13 +181,21 @@ namespace __gnu_posix
+   using ::open;
+   using ::close;
+ # ifdef _GLIBCXX_HAVE_SYS_STAT_H
++#  ifdef __ptos__
++  using stat_type = struct ::stat64;
++  inline int stat(const char* path, stat_type* buffer)
++  { return ::stat64(path, buffer); }
++  inline int lstat(const char* path, stat_type* buffer)
++  { return ::lstat64(path, buffer); }
++#  else
+   using stat_type = struct ::stat;
+   using ::stat;
+-#  ifdef _GLIBCXX_USE_LSTAT
++#   ifdef _GLIBCXX_USE_LSTAT
+   using ::lstat;
+-#  else
++#   else
+   inline int lstat(const char* path, stat_type* buffer)
+   { return stat(path, buffer); }
++#   endif
+ #  endif
+ # endif
+   using ::mode_t;
+@@ -261,7 +269,10 @@ namespace __gnu_posix
+   file_time(const stat_type& st, std::error_code& ec) noexcept
+   {
+     using namespace std::chrono;
+-#ifdef _GLIBCXX_USE_ST_MTIM
++#if defined __ptos__
++    const auto s = st.st_mtime;
++    const nanoseconds ns{st.st_mtime_nsec};
++#elif defined _GLIBCXX_USE_ST_MTIM
+     time_t s = st.st_mtim.tv_sec;
+     nanoseconds ns{st.st_mtim.tv_nsec};
+ #else

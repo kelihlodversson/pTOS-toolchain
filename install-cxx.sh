@@ -5,16 +5,25 @@ arch=$1 target=$2 prefix=$3 work=$4 jobs=$5 gcc_version=$6 math_archive=$7
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$project/host.sh"
 gcc_source="$work/$arch/gcc-$gcc_version-src"
-build="$work/$arch/cxx-$gcc_version"
+build="$work/$arch/cxx-$gcc_version-posix"
+target_flags='-O2 -g0 -fno-pie -ffunction-sections -fdata-sections'
+if [[ $arch == m68k ]]; then
+    # The native runtime requires CAS. Keep the stack and soft-float ABI.
+    build+=-m68020
+    target_flags+=' -m68020 -msoft-float'
+fi
 math_source="$build/newlib"
 math_build="$build/math"
 cxx_build="$build/libstdcxx"
 sysroot="$prefix/$target/sysroot"
 tools="$prefix/bin/$target"
-target_flags='-O2 -g0 -fno-pie -ffunction-sections -fdata-sections'
 
 if [[ $("$tools-g++" -dumpfullversion) != "$gcc_version" || ! -f $sysroot/include/stdio.h ]]; then
     echo "Install the matching GCC and C SDK before building the hosted C++ component" >&2
+    exit 1
+fi
+if ! "$tools-g++" -v 2>&1 | grep -Fxq 'Thread model: posix'; then
+    echo "Rebuild the GCC stage to install the POSIX threading SDK" >&2
     exit 1
 fi
 
@@ -35,19 +44,19 @@ header = newlib / "libc/machine/x86_64/machine/_fpmath.h"
 source = header.read_text()
 header.write_text(source.replace("unsigned long\t", "unsigned long long\t"))
 
-# pt/libc is single-threaded and has no Newlib reentrancy object.
+# pt/libc has no Newlib reentrancy object. lgamma keeps signgam per thread.
 header = newlib / "libc/include/sys/reent.h"
 source = header.read_text()
 header.write_text(source + """
 #ifdef __ptos__
-extern int __ptos_signgam;
+extern __thread int __ptos_signgam;
 #undef _REENT_SIGNGAM
 #define _REENT_SIGNGAM(ptr) __ptos_signgam
 #endif
 """)
 signgam = newlib / "libm/math/signgam.c"
 with signgam.open("a") as source:
-    source.write("\nint __ptos_signgam;\n")
+    source.write("\n__thread int __ptos_signgam;\n")
 
 if sys.argv[2] == "m68k":
     # Newlib has no m68k extended-precision transcendental backend.
@@ -109,6 +118,10 @@ install -m 644 "$math_build/libm.a" "$sysroot/lib/libm.a"
     cd "$cxx_build"
     if [[ ! -f Makefile ]]; then
         build_host=$("$gcc_source/config.guess")
+        # Standalone configure probes gthr.h from the GCC source tree, with
+        # the selected gthread header normally supplied by a sibling build.
+        install -d "$build/libgcc"
+        install -m 644 "$gcc_source/libgcc/gthr-posix.h" "$build/libgcc/gthr-default.h"
         CC="$tools-gcc" CXX="$tools-g++ -nostdinc++ -nostdlib++" AR="$tools-ar" AS="$tools-as" \
             LD="$tools-ld" NM="$tools-nm" RANLIB="$tools-ranlib" \
             CFLAGS="$target_flags" CXXFLAGS="$target_flags" LIBS=-lm \
@@ -116,9 +129,9 @@ install -m 644 "$math_build/libm.a" "$sysroot/lib/libm.a"
             --build="$build_host" --host="$target" --target="$target" \
             --with-cross-host="$build_host" --prefix="$prefix" \
             --with-toolexeclibdir="$sysroot/lib" --disable-multilib \
-            --disable-shared --disable-nls --disable-libstdcxx-threads --disable-wchar_t \
+            --disable-shared --disable-nls --enable-libstdcxx-threads --disable-wchar_t \
             --disable-libstdcxx-pch --disable-libstdcxx-backtrace \
-            --disable-libstdcxx-filesystem-ts --disable-libstdcxx-time --enable-clocale=generic
+            --disable-libstdcxx-filesystem-ts --enable-libstdcxx-time --enable-clocale=generic
     fi
     "$MAKE" -j "$jobs" MAKEINFO=true
     # Install only target headers and the static archives from the library.

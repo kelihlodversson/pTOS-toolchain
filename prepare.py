@@ -8,6 +8,7 @@ all three: config.sub, the common config.gcc block and the generated ptos.h.
 
 import argparse
 from pathlib import Path
+import subprocess
 
 
 def replace(root, path, original, replacement):
@@ -226,8 +227,7 @@ def prepare_libstdcxx(root):
 		     &new_decoded_options[j++]);
 
   /* Add `-lstdc++' if we haven't already done so.  */""")
-    # Use the generic single-threaded port with the pt/libc headers and
-    # libraries. The configure probes can link against the installed C SDK.
+    # Use the generic port with the pt/libc headers and archives.
     for path in ("crossconfig.m4", "configure"):
         replace(root, f"libstdc++-v3/{path}", "  *-fuchsia*)\n    SECTION_FLAGS=",
                 "  *-ptos-* | *-fuchsia*)\n    SECTION_FLAGS=")
@@ -275,6 +275,141 @@ def prepare_libstdcxx(root):
                         "#ifndef __ptos__\n" + declaration + "#endif\n")
 
 
+def prepare_gthreads(root):
+    # GCC otherwise omits thread-local destructor registration. Keep the
+    # freestanding default and honor an explicit -fno-use-cxa-atexit.
+    replace(root, "gcc/gcc.cc", '#define CC1PLUS_SPEC ""',
+            '#define CC1PLUS_SPEC "%{!ffreestanding:%{!fuse-cxa-atexit:'
+            '%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"')
+
+    # pt/libc supplies these pthread functions in its static libc archive.
+    # Do not let weak references suppress extraction from that archive.
+    path = "libgcc/gthr-posix.h"
+    replace(root, path, "#include <pthread.h>\n", """\
+#ifdef __ptos__
+/* tsystem.h defines abort() for libgcc's inhibit_libc build. */
+# pragma push_macro("abort")
+# undef abort
+#endif
+#include <pthread.h>
+#ifdef __ptos__
+# include <sched.h>
+# undef GTHREAD_USE_WEAK
+# define GTHREAD_USE_WEAK 0
+#endif
+""")
+    replace(root, path, "#ifdef __has_attribute\n", """\
+#ifdef __ptos__
+# pragma pop_macro("abort")
+#endif
+
+#ifdef __has_attribute
+""")
+    replace(root, path, "#ifndef __BIONIC__\n__gthrw(pthread_cancel)",
+            "#if !defined(__BIONIC__) && !defined(__ptos__)\n__gthrw(pthread_cancel)")
+    for line in ("typedef pthread_rwlock_t", "#define __GTHREAD_RWLOCK_INIT",
+                 "__gthrw(pthread_rwlock_rdlock)", "__GTHREAD_INLINE int\n__gthread_rwlock_rdlock"):
+        replace(root, path, "#ifndef __cplusplus\n" + line,
+                "#if !defined(__cplusplus) && !defined(__ptos__)\n" + line)
+
+    # LP64 on x86 is reserved for the freestanding kernel. ColdFire uses
+    # the classic runtime. Their libgcc multilibs have no pthread ABI.
+    replace(root, path, "#define __GTHREADS 1\n", """\
+#if defined(__ptos__) && !defined(__cplusplus) && (defined(__LP64__) || defined(__mcoldfire__))
+# include "gthr-single.h"
+#else
+#define __GTHREADS 1
+""")
+    replace(root, path, "#endif /* ! GCC_GTHR_POSIX_H */", """\
+#endif /* hosted ILP32 ABI */
+#endif /* ! GCC_GTHR_POSIX_H */""")
+
+    # The pTOS CRT initializes native ELF TLS and pt/libc owns its exit list.
+    for path in ("crossconfig.m4", "configure"):
+        name = f"libstdc++-v3/{path}"
+        marker = "  *-ptos-* | *-fuchsia*)\n"
+        if path == "configure":
+            defs = ("$as_echo '#define HAVE_TLS 1' >>confdefs.h\n"
+                    "$as_echo '#define HAVE___CXA_THREAD_ATEXIT_IMPL 1' >>confdefs.h\n")
+        else:
+            defs = "    AC_DEFINE(HAVE_TLS)\n    AC_DEFINE(HAVE___CXA_THREAD_ATEXIT_IMPL)\n"
+        replace(root, name, marker, "  *-ptos-*)\n"
+                "    SECTION_FLAGS='-ffunction-sections -fdata-sections'\n"
+                + ("    AC_SUBST(SECTION_FLAGS)\n" if path == "crossconfig.m4" else "")
+                + defs + "    ;;\n\n  *-fuchsia*)\n")
+
+    # The clock-lock probes normally link libpthread, while pTOS libc
+    # provides both functions directly.
+    for path in ("acinclude.m4", "configure"):
+        file = root / "libstdc++-v3" / path
+        source = file.read_text()
+        marker = '  LIBS="$LIBS -lpthread"\n'
+        if source.count(marker) != 3:
+            raise ValueError(f"{file}: expected three pthread clock probes")
+        file.write_text(source.replace(marker, """\
+  case $target in
+    *-ptos-*) ;;
+    *) LIBS="$LIBS -lpthread" ;;
+  esac
+"""))
+
+
+def prepare_m68k_unwinder(root):
+    # pt/libc's pthread_once has an exception cleanup. Using it to create
+    # the SJLJ context key recursively registers another unwind frame.
+    path = "libgcc/unwind-sjlj.c"
+    replace(root, path, """\
+static __gthread_key_t fc_key;
+static int use_fc_key = -1;
+
+static void
+fc_key_init (void)
+{
+  use_fc_key = __gthread_key_create (&fc_key, 0) == 0;
+}
+
+static void
+fc_key_init_once (void)
+{
+  static __gthread_once_t once = __GTHREAD_ONCE_INIT;
+  if (__gthread_once (&once, fc_key_init) != 0 || use_fc_key < 0)
+    use_fc_key = 0;
+}
+""".rstrip("\n"), """\
+static __gthread_key_t fc_key;
+static int use_fc_key __attribute__((aligned (4))) = -1;
+
+static int
+fc_key_enabled (void)
+{
+  static __gthread_mutex_t lock = __GTHREAD_MUTEX_INIT;
+  int enabled = __atomic_load_n (&use_fc_key, __ATOMIC_ACQUIRE);
+  if (enabled < 0)
+    {
+      __gthread_mutex_lock (&lock);
+      enabled = __atomic_load_n (&use_fc_key, __ATOMIC_RELAXED);
+      if (enabled < 0)
+        {
+          enabled = __gthread_key_create (&fc_key, 0) == 0;
+          __atomic_store_n (&use_fc_key, enabled, __ATOMIC_RELEASE);
+        }
+      __gthread_mutex_unlock (&lock);
+    }
+  return enabled;
+}
+""".rstrip("\n"))
+    file = root / path
+    source = file.read_text()
+    marker = """\
+  if (use_fc_key < 0)
+    fc_key_init_once ();
+
+  if (use_fc_key)"""
+    if source.count(marker) != 3:
+        raise ValueError(f"{file}: expected three SJLJ context lookups")
+    file.write_text(source.replace(marker, "  if (fc_key_enabled ())"))
+
+
 def prepare_arm_unwinder(root):
     # pTOS loads static applications by rebasing absolute relocation slots.
     # Use the executable's EHABI table directly, without the optional weak
@@ -299,8 +434,16 @@ def main():
         prepare_gcc(args.source, args.arch)
         if (args.source / "gcc/BASE-VER").read_text().strip() == "16.2.0":
             prepare_libstdcxx(args.source)
+            prepare_gthreads(args.source)
+            patch = Path(__file__).with_name("patches") / "gcc-16.2.0-ptos-filesystem.patch"
+            with patch.open() as stream:
+                subprocess.run(["patch", "-d", str(args.source), "-p1", "--batch", "--silent"],
+                               stdin=stream, check=True)
             if args.arch == "arm":
                 prepare_arm_unwinder(args.source)
+            elif args.arch == "m68k":
+                prepare_m68k_unwinder(args.source)
+            (args.source / ".ptos-posix").touch()
 
 
 if __name__ == "__main__":

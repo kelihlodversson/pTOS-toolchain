@@ -82,7 +82,11 @@ download() (
 prepare() {
     local component=$1 arch=$2 archive=$3 mint_patch=${4:-} version=$5
     local source="$work/$arch/$component-$version-src" staging="$work/$arch/$component-$version-src.tmp"
-    if [[ ! -d $source ]]; then
+    local refresh=false previous
+    if [[ $component == gcc && $version == 16.2.0 && ! -f $source/.ptos-posix ]]; then
+        refresh=true
+    fi
+    if [[ ! -d $source || $refresh == true ]]; then
         rm -rf -- "$staging"
         mkdir -p -- "$staging"
         tar -xf "$archive" -C "$staging" --strip-components=1
@@ -90,6 +94,10 @@ prepare() {
             patch --directory="$staging" -p1 --batch --forward --silent < "$mint_patch"
         fi
         python3 "$project/prepare.py" "$component" "$arch" "$staging"
+        if [[ -d $source ]]; then
+            previous=$(mktemp -d "$source.previous.XXXXXX")
+            mv -- "$source" "$previous/source"
+        fi
         mv -- "$staging" "$source"
     fi
 }
@@ -119,7 +127,10 @@ build_binutils() (
 
 build_gcc() (
     local arch=$1 target=$2 archive mint_patch=
-    local options=()
+    local options=() threads=--disable-threads
+    if [[ $gcc_version == 16.2.0 ]]; then
+        threads=--enable-threads=posix
+    fi
     case $arch in
         m68k)
             mint_patch="$project/${gcc_recipe[3]}"
@@ -134,16 +145,25 @@ build_gcc() (
     prepare gcc "$arch" "$archive" "$mint_patch" "$gcc_version"
     # Use a separate build directory so an existing C-only Makefile is never reused.
     local build="$work/$arch/gcc-$gcc_version-binutils-$binutils_version-c-cxx-build"
+    if [[ $threads == --enable-threads=posix ]]; then
+        build+=-posix
+    fi
     mkdir -p -- "$build" "$prefix/$target/sysroot/include"
     cd -- "$build"
     if [[ ! -f Makefile ]]; then
         ../gcc-$gcc_version-src/configure --target="$target" --prefix="$prefix" \
             --with-sysroot="$prefix/$target/sysroot" --with-native-system-header-dir=/include \
             --with-gnu-as --with-gnu-ld --without-headers --disable-bootstrap \
-            --enable-languages=c,c++ --disable-libstdcxx --disable-nls --disable-shared --disable-threads \
+            --enable-languages=c,c++ --disable-libstdcxx --disable-nls --disable-shared "$threads" \
             --disable-fixincludes \
             --disable-libssp --disable-libgomp --disable-libquadmath --disable-libatomic \
             ${host_gcc_options[@]+"${host_gcc_options[@]}"} ${options[@]+"${options[@]}"}
+    fi
+    if [[ $threads == --enable-threads=posix ]]; then
+        # libgcc's ELF unwinder uses the same mutex ABI as libstdc++.
+        # Install just the pt/libc headers before building target archives.
+        "$project/install-pt-libc.sh" "$arch" "$target" "$prefix" "$work" "$jobs" \
+            "gcc-$gcc_version-binutils-$binutils_version" headers
     fi
     "$MAKE" -j "$jobs" MAKEINFO=true all-gcc all-target-libgcc
     "$MAKE" MAKEINFO=true install-gcc install-target-libgcc

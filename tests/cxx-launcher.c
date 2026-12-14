@@ -8,6 +8,12 @@ int main(void)
 
     puts("C++20 launcher: BEGIN");
     long status = Pexecve(0, args[0], args, env);
-    printf("C++20 launcher: exit status %ld\n", status);
+    printf("C++20 launcher: baseline exit status %ld\n", status);
+    if (status != 0)
+        return 1;
+
+    args[0] = "C:\\RUNTIME.TOS";
+    status = Pexecve(0, args[0], args, env);
+    printf("C++20 launcher: runtime exit status %ld\n", status);
     return status != 0;
 }
