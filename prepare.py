@@ -276,16 +276,34 @@ def prepare_libstdcxx(root):
 
 
 def prepare_gthreads(root):
+    # GCC otherwise omits thread-local destructor registration. Keep the
+    # freestanding default and honor an explicit -fno-use-cxa-atexit.
+    replace(root, "gcc/gcc.cc", '#define CC1PLUS_SPEC ""',
+            '#define CC1PLUS_SPEC "%{!ffreestanding:%{!fuse-cxa-atexit:'
+            '%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"')
+
     # pt/libc supplies these pthread functions in its static libc archive.
     # Do not let weak references suppress extraction from that archive.
     path = "libgcc/gthr-posix.h"
     replace(root, path, "#include <pthread.h>\n", """\
+#ifdef __ptos__
+/* tsystem.h defines abort() for libgcc's inhibit_libc build. */
+# pragma push_macro("abort")
+# undef abort
+#endif
 #include <pthread.h>
 #ifdef __ptos__
 # include <sched.h>
 # undef GTHREAD_USE_WEAK
 # define GTHREAD_USE_WEAK 0
 #endif
+""")
+    replace(root, path, "#ifdef __has_attribute\n", """\
+#ifdef __ptos__
+# pragma pop_macro("abort")
+#endif
+
+#ifdef __has_attribute
 """)
     replace(root, path, "#ifndef __BIONIC__\n__gthrw(pthread_cancel)",
             "#if !defined(__BIONIC__) && !defined(__ptos__)\n__gthrw(pthread_cancel)")

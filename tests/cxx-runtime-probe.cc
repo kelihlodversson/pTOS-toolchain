@@ -78,7 +78,11 @@ static bool threads()
     for (const Result& r : result)
         if (!r.blocked || !r.timed_out || !r.initial_values || !r.destroyed
             || r.address == reinterpret_cast<std::uintptr_t>(&initialized))
+        {
+            std::printf("worker: contention=%d timeout=%d TLS initial=%d TLS destructor=%d\n",
+                        r.blocked, r.timed_out, r.initial_values, r.destroyed);
             return false;
+        }
     return notified && result[0].address != result[1].address
            && initialized == 17 && zero == 0 && message == "per-thread dynamic initialization";
 }

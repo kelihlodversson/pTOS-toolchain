@@ -17,7 +17,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 # The m68k patches name the m68k-only files they change.
 PREPARE_FILES = {
     "config.sub", "bfd/config.bfd", "gas/configure.tgt", "ld/configure.tgt",
-    "gcc/BASE-VER", "gcc/config.gcc", "gcc/cp/g++spec.cc", "libgcc/config.host",
+    "gcc/BASE-VER", "gcc/config.gcc", "gcc/cp/g++spec.cc", "gcc/gcc.cc", "libgcc/config.host",
     "libgcc/gthr-posix.h", "libgcc/unwind-arm-common.inc",
     "libstdc++-v3/configure", "libstdc++-v3/crossconfig.m4", "libstdc++-v3/acinclude.m4",
     "libstdc++-v3/src/filesystem/dir-common.h", "libstdc++-v3/src/c++26/debugging.cc",
