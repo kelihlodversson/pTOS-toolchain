@@ -59,18 +59,30 @@ class DebianPackages(unittest.TestCase):
                 (sysroot / 'lib/target.so').write_bytes(arm_elf)
                 # Even native-looking ELF in the target sysroot is payload data.
                 shutil.copy2('/bin/true', sysroot / 'lib/native-looking.so')
+                cxx_paths = ()
+                if arch == 'arm':
+                    cxx_paths = (
+                        f'{target}/include/c++/{gcc}/span', f'{target}/sysroot/include/math.h',
+                        *(f'{target}/sysroot/lib/{archive}' for archive in ('libm.a', 'libstdc++.a', 'libsupc++.a')),
+                        f'share/licenses/{target}-cxx/COPYING.RUNTIME',
+                    )
+                    for relative in cxx_paths:
+                        path = prefix / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text(relative)
                 work = root / 'work' / arch
-                revision = 'c85f67a52679b68782c49fd967732d14bfe87841'
+                revision = '02ed1ccac5dab1030df816e666e4400e1cbbab9e'
                 for name in [f'gcc-{gcc}-src/COPYING3', f'gcc-{gcc}-src/COPYING.RUNTIME',
-                             f'binutils-{binutils}-src/COPYING3', f'libcmini-{revision}/LICENSE.txt']:
+                             f'binutils-{binutils}-src/COPYING3', f'pt-libc-{revision}/LICENSE.txt']:
                     p = work / name
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text('License fixture\n')
                 subprocess.run(['python3', str(PROJECT / 'packaging/package-deb.py'), arch,
                                 str(prefix), version, str(root / 'dist'), '--work-dir', str(root / 'work'),
-                                '--binutils-manifest', str(manifest)], check=True)
+                                '--binutils-manifest', str(manifest),
+                                *(['--with-cxx'] if cxx_paths else [])], check=True)
                 host = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
-                for component in (*COMPONENTS, 'sdk'):
+                for component in (*COMPONENTS, 'sdk', *(['cxx'] if cxx_paths else [])):
                     name = package_name(component, arch)
                     package = root / 'dist' / f'{name}_{version}_{host}.deb'
                     depends = control_field(package, 'Depends')
@@ -81,9 +93,11 @@ class DebianPackages(unittest.TestCase):
                         self.assertNotIn('ptos-sysroot-', depends)
                     if component == 'sysroot':
                         self.assertEqual(depends, '')
-                    if component != 'sdk':
-                        for field in ('Breaks', 'Replaces'):
+                    for field in ('Breaks', 'Replaces'):
+                        if component in COMPONENTS:
                             self.assertEqual(control_field(package, field), f'{package_name("sdk", arch)} (<< 1.1.0)')
+                        else:
+                            self.assertEqual(control_field(package, field), '')
                     self.assertEqual(control_field(package, 'Architecture'), host)
                     payload = subprocess.check_output(['dpkg-deb', '--fsys-tarfile', str(package)])
                     with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
@@ -101,6 +115,12 @@ class DebianPackages(unittest.TestCase):
                         self.assertIn(f'opt/ptos/{arch}/{multilib.relative_to(prefix)}', files)
                         self.assertIn(f'usr/bin/{target}-g++', files)
                         self.assertFalse(any('/sysroot/' in path for path in files))
+                    elif component == 'cxx':
+                        self.assertEqual(depends, f'{package_name("sdk", arch)} (= {version})')
+                        self.assertEqual({p for p in files if p.startswith('opt/')},
+                                         {f'opt/ptos/{arch}/{path}' for path in cxx_paths})
+                        for name in ('cxx-smoke.sh', 'cxx20-probe.cc'):
+                            self.assertIn(f'usr/share/doc/ptos-cxx-{arch}/{name}', files)
                     subprocess.run(['dpkg-deb', '-x', str(package), str(installed)], check=True)
                 link = installed / 'usr/bin' / f'{target}-gcc'
                 self.assertEqual(str(link.readlink()), f'/opt/ptos/{arch}/bin/{target}-gcc')
@@ -110,13 +130,16 @@ class DebianPackages(unittest.TestCase):
                 self.assertEqual((installed / f'opt/ptos/{arch}/bin/{target}-gcc').stat().st_mode & 0o777, 0o755)
                 info = json.loads((installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}/build-info.json').read_text())
                 self.assertEqual(info['gcc']['version'], gcc)
+                self.assertEqual(info['pt_libc_revision'], revision)
+                self.assertEqual(info['pt_libc_source'],
+                                 f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
                 docs = installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}'
                 for name in ('m68k_auto_inc_dec.py', 'm68k-auto-inc-dec.c', 'm68k-auto-inc-dec-runtime.c',
                              'm68k_reload_const_modes.py', 'm68k-reload-const-modes.c',
                              'm68k-reload-const-modes-runtime.c',
                              'm68k_lra_address.py', 'm68k-lra-address.c'):
                     self.assertEqual((docs / name).read_bytes(), (PROJECT / 'tests' / name).read_bytes())
-            self.assertEqual(len(list((root / 'dist').glob('*.deb'))), 12)
+            self.assertEqual(len(list((root / 'dist').glob('*.deb'))), 13)
             for arch, target in TARGETS.items():
                 self.assertTrue((installed / f'opt/ptos/{arch}/bin/{target}-gcc').is_file())
 

@@ -38,7 +38,7 @@ def native_elf(path, signature):
     return kind in (2, 3) and header[18:20] == signature[18:20]
 
 
-def split_files(prefix, target, manifest):
+def split_files(prefix, target, manifest, gcc_version, require_cxx):
     installed = {p.relative_to(prefix) for p in prefix.rglob('*') if p.is_symlink() or p.is_file()}
     binutils = {Path(line) for line in manifest.read_text().splitlines()}
     sysroot = {p for p in installed if p.is_relative_to(Path(target) / 'sysroot')}
@@ -49,7 +49,23 @@ def split_files(prefix, target, manifest):
         raise ValueError('Binutils manifest must include the target assembler and linker')
     if not gcc_commands <= installed:
         raise ValueError('SDK must include the C and C++ drivers')
-    return {'binutils': binutils, 'gcc': installed - binutils - sysroot, 'sysroot': sysroot}
+    cxx_paths = (
+        Path(target) / 'include/c++' / gcc_version,
+        Path(target) / 'sysroot/include/math.h',
+        *(Path(target) / 'sysroot/lib' / library for library in ('libm.a', 'libstdc++.a', 'libsupc++.a')),
+        Path('share/licenses') / f'{target}-cxx',
+    )
+    present = [path for path in cxx_paths if (prefix / path).exists()]
+    cxx = set()
+    if require_cxx or present:
+        for path in cxx_paths:
+            if path not in present:
+                raise ValueError(f'incomplete hosted C++ component: missing {path}')
+        cxx = {file for file in installed if any(file.is_relative_to(path) for path in cxx_paths)}
+    if binutils & cxx:
+        raise ValueError('Binutils manifest must exclude hosted C++ files')
+    return {'binutils': binutils, 'gcc': installed - binutils - sysroot - cxx,
+            'sysroot': sysroot - cxx, 'cxx': cxx}
 
 
 def install_files(root, install_path, prefix, target, paths):
@@ -108,6 +124,7 @@ def main():
     parser.add_argument('--binutils-manifest', required=True, type=Path,
                         help='relative file and symlink paths recorded after the Binutils stage')
     parser.add_argument('--work-dir', type=Path, default=Path(os.environ.get('PTOS_WORKDIR', PROJECT / '.work')))
+    parser.add_argument('--with-cxx', action='store_true', help='require and split out the hosted C++ component')
     args = parser.parse_args()
     try:
         validate_version(args.version)
@@ -129,12 +146,12 @@ def main():
     if not (prefix / target / 'sysroot' / 'include' / 'stdio.h').is_file():
         parser.error('SDK headers are missing; build the sdk stage first')
     try:
-        files = split_files(prefix, target, args.binutils_manifest)
+        files = split_files(prefix, target, args.binutils_manifest, gcc['version'], args.with_cxx)
     except ValueError as error:
         parser.error(str(error))
     host_arch = output('dpkg', '--print-architecture')
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    revision = re.search(r'^revision=([0-9a-f]+)$', (PROJECT / 'install-libcmini.sh').read_text(), re.M).group(1)
+    revision = re.search(r'^revision=([0-9a-f]+)$', (PROJECT / 'install-pt-libc.sh').read_text(), re.M).group(1)
     commit = output('git', '-C', str(PROJECT), 'rev-parse', 'HEAD')
     environment = os.environ.copy()
     environment.setdefault('SOURCE_DATE_EPOCH', output('git', '-C', str(PROJECT), 'show', '-s', '--format=%ct', 'HEAD'))
@@ -145,18 +162,23 @@ def main():
             'GCC-GPL-3': args.work_dir / args.arch / f"gcc-{gcc['version']}-src/COPYING3",
             'GCC-RUNTIME-EXCEPTION': args.work_dir / args.arch / f"gcc-{gcc['version']}-src/COPYING.RUNTIME",
         },
-        'sysroot': {'libcmini-LGPL-2.1': args.work_dir / args.arch / f'libcmini-{revision}/LICENSE.txt'},
+        'sysroot': {'pt-libc-LGPL-2.1': args.work_dir / args.arch / f'pt-libc-{revision}/LICENSE.txt'},
         'sdk': {},
+        'cxx': {},
     }
     descriptions = {
         'binutils': f"Binutils {binutils['version']} for {target}",
         'gcc': f"GCC {gcc['version']} C and C++ cross-compilers and libgcc for {target}",
-        'sysroot': f'pTOS C headers, libcmini and startup objects for {target}',
+        'sysroot': f'pTOS C headers, pt/libc and startup objects for {target}',
         'sdk': f'Complete pTOS cross-development SDK for {target}',
+        'cxx': f'Hosted C++ runtime for {target}',
     }
+    components = (*COMPONENTS, 'sdk')
+    if files['cxx']:
+        components += ('cxx',)
     with tempfile.TemporaryDirectory(prefix='ptos-deb-') as temporary:
         work = Path(temporary)
-        for component in (*COMPONENTS, 'sdk'):
+        for component in components:
             package = package_name(component, args.arch)
             root = work / 'debian' / package
             (root / 'DEBIAN').mkdir(parents=True)
@@ -167,9 +189,9 @@ def main():
                 shutil.copy2(source, docs / name)
             info = dict(package=package, version=args.version, host_architecture=host_arch,
                         target=target, prefix=str(install_path), toolchain_commit=commit,
-                        gcc=gcc, binutils=binutils, libcmini_revision=revision,
+                        gcc=gcc, binutils=binutils, pt_libc_revision=revision,
                         toolchain_source=f'https://github.com/kelihlodversson/pTOS-toolchain/archive/{commit}.tar.gz',
-                        libcmini_source=f'https://github.com/kelihlodversson/libcmini/archive/{revision}.tar.gz')
+                        pt_libc_source=f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
             (docs / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
             depends = ''
             takeover = ''
@@ -178,8 +200,13 @@ def main():
                 for name in SMOKE_FILES:
                     shutil.copy2(PROJECT / 'tests' / name, docs / name)
             else:
-                takeover = sdk_takeover(args.arch)
                 sdk = install_files(root, install_path, prefix, target, files[component])
+                if component == 'cxx':
+                    depends = exact_dependency(package_name('sdk', args.arch), args.version)
+                    for name in ('cxx20-probe.cc', 'cxx-smoke.sh'):
+                        shutil.copy2(PROJECT / 'tests' / name, docs / name)
+                else:
+                    takeover = sdk_takeover(args.arch)
                 if component in ('binutils', 'gcc'):
                     depends = host_dependencies(work, package, host_arch, sdk)
                 if component == 'gcc':

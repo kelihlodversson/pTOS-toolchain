@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared host setup for the toolchain and libcmini builds.
+# Shared host setup for the toolchain and pt/libc builds.
 
 if [[ -z ${MAKE:-} ]]; then
     if command -v gmake >/dev/null 2>&1; then

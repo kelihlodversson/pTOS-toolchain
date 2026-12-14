@@ -215,9 +215,10 @@ installation tests to pass; fixture success alone does not satisfy that requirem
 ## Debian release layouts
 
 Versions below `1.1.0` contain the three monolithic SDK packages and, in later
-historical releases, `ptos-toolchain`. Starting at `1.1.0`, a complete release
-contains 13 Debian assets. It has three Binutils, GCC and sysroot packages
-for each target, the three target SDK metapackages and `ptos-toolchain`.
+historical releases, `ptos-toolchain` and the three optional hosted C++ packages.
+Starting at `1.1.0`, a complete release contains 16 Debian assets: Binutils,
+GCC, sysroot, SDK metapackage and hosted C++ packages for each of the three
+targets, plus `ptos-toolchain`.
 
 The publisher verifies each package's identity and SHA256SUMS entry, the
 exact Debian dependency versions and the component takeover relationships.
@@ -225,7 +226,7 @@ All layouts share the immutable asset ledger and the normal index retention and
 grace policy. Historical release assets and their checksums stay intact.
 
 Release verification uses an ephemeral signed test repository with the new
-packages and the published v1.0.3 assets, and exercises clean installation
+packages and the published v1.0.5 assets, and exercises clean installation
 and upgrades on Ubuntu 24.04 and 26.04. The public production test requests
 only the all-target metapackage when present, or the three SDKs for older
 releases without it.

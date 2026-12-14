@@ -79,5 +79,5 @@ jobs:
       - name: Install only the metapackage from a signed isolated repository
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'v0.1.0' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v1.0.3' }}
         run: bash packaging/test-metapackage.sh

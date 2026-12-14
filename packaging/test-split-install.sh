@@ -9,6 +9,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 chmod 755 "$work"
 
+check_cxx() {
+  local suffix=$1
+  local package=ptos-cxx-$suffix
+  test "$(dpkg-query -W -f='${Version}' "$package")" = "$version"
+  bash "/usr/share/doc/$package/cxx-smoke.sh" /usr "${suffix//-/_}"
+}
+
 if [[ $mode == components ]]; then
   python3 packaging/publish-apt.py --verify-assets "$assets" "$version"
   cd "$work"
@@ -51,6 +58,9 @@ EOF
   sudo apt-get install -y "$assets"/*.deb
   test "$(dpkg-query -W -f='${Version}' ptos-toolchain)" = "$version"
   bash packaging/test-installed.sh "$version"
+  for suffix in m68k arm x86-64; do
+    check_cxx "$suffix"
+  done
   exit
 fi
 
@@ -60,8 +70,8 @@ case $mode in
   *) exit 2 ;;
 esac
 
-# Pin the published baseline. Its bytes and checksums remain those from v1.0.3.
-old_version=1.0.3
+# Exercise the transition from the monolithic SDK and its optional C++ package.
+old_version=1.0.5
 gh release download "v$old_version" --repo kelihlodversson/pTOS-toolchain \
   --pattern '*.deb' --pattern SHA256SUMS --dir "$work/historical"
 repository=$work/repository
@@ -78,6 +88,11 @@ bash packaging/test-installed.sh "$version" "$selection"
 installed=("$package")
 historical=("$package=$old_version")
 for suffix in "${suffixes[@]}"; do
+  cxx=ptos-cxx-$suffix
+  if dpkg-query -W -f='${db:Status-Status}' "$cxx" 2>/dev/null | grep -Fxq installed; then
+    echo "Installing the base SDK unexpectedly installed $cxx" >&2
+    exit 1
+  fi
   if [[ $mode == all ]]; then
     grep -Fx "ptos-sdk-$suffix" < <(apt-mark showauto)
     installed+=("ptos-sdk-$suffix")
@@ -87,6 +102,10 @@ for suffix in "${suffixes[@]}"; do
     grep -Fx "ptos-$component-$suffix" < <(apt-mark showauto)
     installed+=("ptos-$component-$suffix")
   done
+  sudo apt-get install -y "$cxx=$version"
+  check_cxx "$suffix"
+  installed+=("$cxx")
+  historical+=("$cxx=$old_version")
 done
 if [[ $mode == single ]]; then
   test ! -d /opt/ptos/arm
@@ -101,3 +120,6 @@ bash packaging/test-installed.sh "$old_version" "$selection"
 sudo apt-get install -y "$package=$version"
 test "$(dpkg-query -W -f='${Version}' "$package")" = "$version"
 bash packaging/test-installed.sh "$version" "$selection"
+for suffix in "${suffixes[@]}"; do
+  check_cxx "$suffix"
+done

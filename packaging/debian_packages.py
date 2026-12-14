@@ -19,7 +19,8 @@ SDK_PACKAGES = {package_name('sdk', arch) for arch in TARGETS}
 COMPONENT_PACKAGES = {package_name(component, arch) for component in COMPONENTS for arch in TARGETS}
 META_PACKAGE = 'ptos-toolchain'
 MONOLITHIC_PACKAGES = SDK_PACKAGES | {META_PACKAGE}
-ALL_PACKAGES = MONOLITHIC_PACKAGES | COMPONENT_PACKAGES
+CXX_PACKAGES = {name.replace('ptos-sdk-', 'ptos-cxx-'): name for name in SDK_PACKAGES}
+ALL_PACKAGES = MONOLITHIC_PACKAGES | COMPONENT_PACKAGES | CXX_PACKAGES.keys()
 
 
 def validate_version(version):
@@ -35,7 +36,7 @@ def is_split_version(version):
 def release_layouts(version):
     if is_split_version(version):
         return (ALL_PACKAGES,)
-    return SDK_PACKAGES, MONOLITHIC_PACKAGES
+    return SDK_PACKAGES, MONOLITHIC_PACKAGES, MONOLITHIC_PACKAGES | CXX_PACKAGES.keys()
 
 
 def exact_dependency(name, version):
@@ -83,3 +84,9 @@ def validate_metapackage(path, version):
     actual = relationship_list(control_field(path, 'Depends'))
     if actual != dependencies(version).split(', '):
         raise ValueError('ptos-toolchain must depend on all three SDKs at the exact release version')
+
+
+def validate_cxx_package(path, name, version):
+    actual = relationship_list(control_field(path, 'Depends'))
+    if actual != [exact_dependency(CXX_PACKAGES[name], version)]:
+        raise ValueError(f'{name} must depend on its SDK at the exact release version')

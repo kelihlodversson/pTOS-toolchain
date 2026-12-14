@@ -2,7 +2,7 @@
 
 [Debian SDK packages](../.github/workflows/release-deb.yml) runs when a GitHub
 release is published, including prereleases. It builds the default GCC and
-Binutils recipes from that release's Git tag, together with libgcc, libcmini,
+Binutils recipes from that release's Git tag, together with libgcc, pt/libc,
 headers and startup objects. It does not rebuild every historical recipe.
 
 ## Packages and supported hosts
@@ -20,16 +20,17 @@ The examples use m68k. The other package suffixes are `arm` and `x86-64`.
 | --- | --- |
 | `ptos-binutils-m68k` | Assembler, linker, archive and inspection tools, linker scripts and Binutils support files. |
 | `ptos-gcc-m68k` | C and C++ drivers and frontends, compiler support files and all libgcc multilibs. Depends on Binutils at the same Debian version. |
-| `ptos-sysroot-m68k` | pTOS C headers, libcmini archives and startup objects for the target ABIs. |
+| `ptos-sysroot-m68k` | pTOS C headers, pt/libc archives and startup objects for the target ABIs. |
 | `ptos-sdk-m68k` | Metapackage that installs all three components at its exact Debian version. |
+| `ptos-cxx-m68k` | Hosted C++ headers and static libstdc++, libsupc++ and libm for the default application ABI. Depends on the SDK at the same Debian version. |
 | `ptos-toolchain` | Metapackage that installs all three target SDKs at its exact Debian version. |
 
 With the [signed APT source](../README.md#ubuntu-2404-and-2604-amd64) configured, use
 `sudo apt install ptos-toolchain` for all SDKs or `sudo apt install ptos-sdk-m68k`
 for one. Use `sudo apt install ptos-binutils-m68k` for standalone binary tools
 or `sudo apt install ptos-gcc-m68k` for freestanding C and C++ with your own
-startup and libraries. GCC includes libgcc. The pTOS C sysroot is a separate
-package.
+startup and libraries. GCC includes libgcc. Install the matching `ptos-cxx-*`
+package for hosted C++20.
 
 The packages run on Linux `amd64` hosts. That is the Debian package
 architecture even for the m68k and ARM cross compilers. Builds use
@@ -43,7 +44,7 @@ The target sysroot has no host-library dependencies.
 Each SDK has its own prefix, manuals and support files. Only target-prefixed
 command symlinks go into `/usr/bin`, allowing all three packages to coexist.
 The SDK package names stay the same across releases. To upgrade an installed
-v1.0.3 SDK after the split release is available, run `sudo apt update` and
+SDK from a release before 1.1.0, run `sudo apt update` and
 `sudo apt install ptos-sdk-m68k`, or `sudo apt install ptos-toolchain` for all
 targets. The component packages declare `Breaks` and `Replaces` against their
 old SDK package for versions below `1.1.0`. This fixed boundary allows dpkg to
@@ -120,7 +121,8 @@ tag. The workflow attaches assets after the installation checks finish.
     packages="$RUNNER_TEMP/ptos-sdk"
     gh release download "$TOOLCHAIN_RELEASE" \
       --repo kelihlodversson/pTOS-toolchain \
-      --pattern 'ptos-*-m68k_*_amd64.deb' --pattern SHA256SUMS \
+      --pattern 'ptos-sdk-m68k_*_amd64.deb' --pattern 'ptos-binutils-m68k_*_amd64.deb' \
+      --pattern 'ptos-gcc-m68k_*_amd64.deb' --pattern 'ptos-sysroot-m68k_*_amd64.deb' --pattern SHA256SUMS \
       --dir "$packages"
     (cd "$packages" && sha256sum --ignore-missing --check SHA256SUMS)
     sudo apt-get update
@@ -137,13 +139,14 @@ sudo apt-get install ./ptos-sdk-m68k_1.1.0_amd64.deb \
   ./ptos-sysroot-m68k_1.1.0_amd64.deb
 ```
 
-For all targets, download `*.deb` from one tag into an empty directory and
-pass all 13 files together, including `ptos-toolchain`. For GCC without the
+For all targets, download the 12 base SDK packages and `ptos-toolchain` from
+one tag and pass them to APT together. Add the matching `ptos-cxx-*` files for
+hosted C++20, or download `*.deb` to install all 16 packages. For GCC without the
 sysroot, pass its `ptos-gcc-*` and `ptos-binutils-*` files together. For
 Binutils on its own, pass its one file. APT fetches the host-library dependencies
 from the normal Ubuntu sources. Keep installing pTOS's other build tools and
-Python/kconfiglib as usual. With v1.0.3 and earlier, the per-target pattern
-selects its monolithic SDK `.deb`.
+Python/kconfiglib as usual. Releases before 1.1.0 ship each base SDK in a
+monolithic `.deb`.
 
 For m68k, pTOS builds use:
 
@@ -155,28 +158,25 @@ make CROSS_COMPILE=m68k-unknown-ptos-prgelf- \
 ```
 
 The corresponding ARM and PC compiler prefixes are in the
-[main README](../README.md). The existing pTOS `setup-toolchain` action uses
-different compiler names; adopting these assets there requires selecting the
-pTOS compiler prefixes as well as replacing its downloads. This change adds
-the producer workflow and installation instructions in the toolchain repository.
+[main README](../README.md).
 
 ## Build, verification and publication
 
 The workflow builds each SDK once at its final `/opt/ptos/<arch>` prefix. It
-records file ownership after the Binutils stage, then builds GCC and the libcmini
-sysroot in the same prefix and runs the SDK smoke tests. `package-deb.py` uses
-the Binutils manifest and the sysroot location to assign files and their
-`/usr/bin` links to components. It strips native host ELF executables and
+records file ownership after the Binutils stage, then builds GCC, the pt/libc
+sysroot and the hosted C++ runtime in the same prefix. `package-deb.py` uses
+the Binutils manifest and installed paths to assign files and their `/usr/bin`
+links to components. It strips native host ELF executables and
 shared objects, preserves the target libraries, and adds licenses and build
 provenance. It normalizes permissions and root ownership without needing root.
 
 Fresh Ubuntu 24.04 and 26.04 runners verify the standalone components and
 direct `.deb` installation. The signed test repository includes both the new
-packages and the original v1.0.3 assets. Install lanes request only one
+packages and the original v1.0.5 assets. Install lanes request only one
 `ptos-sdk-*` or only `ptos-toolchain` on a clean system, then exercise upgrading
-from v1.0.3. They check aligned versions, package ownership, and full C, C++ and
-ABI smoke tests after both installation and upgrade. Publication uploads the
-13 Debian packages after these tests pass. The
+from v1.0.5 with its hosted C++ packages installed. They check aligned versions,
+package ownership, C and freestanding C++ smoke tests, and hosted C++20 linking.
+Publication uploads the 16 Debian packages after these tests pass. The
 workflow also builds macOS Homebrew bottles through the reusable Homebrew
 workflow. The publication job waits for bottle pouring, smoke tests and strict
 linkage checks as well as Debian verification, and uploads both package types
@@ -186,9 +186,10 @@ assets of the same name.
 
 Each installed package includes `/usr/share/doc/<package>/build-info.json`
 with the toolchain commit, target, GCC/Binutils recipes, archive checksums and
-source URLs, plus the pinned libcmini revision. Component packages carry their
-license texts and the target SDK metapackages carry the smoke tests. Source archives come from the recorded GNU
-URLs and libcmini commit; local patches and build scripts are in the recorded
+source URLs, plus the pinned pt/libc revision. Component packages carry their
+license texts. The target SDK metapackages and hosted C++ packages carry their
+smoke tests. Source archives come from the recorded GNU URLs and pt/libc
+commit; local patches and build scripts are in the recorded
 toolchain commit's archive.
 
 For a trial build, use **Actions → SDK release packages → Run workflow** and
@@ -207,8 +208,9 @@ prefix=/opt/ptos/m68k
   > binutils-m68k.manifest
 ./build.sh m68k "$prefix" gcc
 ./build.sh m68k "$prefix" sdk
+./build.sh m68k "$prefix" cxx
 python3 packaging/package-deb.py m68k "$prefix" 1.1.0 dist \
-  --binutils-manifest binutils-m68k.manifest
+  --binutils-manifest binutils-m68k.manifest --with-cxx
 ```
 
 The script needs `dpkg-dev`, native `binutils`, Python 3, the installed SDK and
@@ -245,9 +247,10 @@ without compiling anything:
 python3 packaging/package-toolchain.py 1.1.0 dist
 ```
 
-The APT publisher accepts either historical layout below version 1.1.0
-(three monolithic SDK packages, with or without `ptos-toolchain`). For versions
-starting at 1.1.0, it requires all thirteen packages. It verifies the checksums,
+The APT publisher accepts historical layouts below version 1.1.0 with three
+monolithic SDKs, an optional all-target metapackage, and the complete hosted C++
+set when published alongside the metapackage. For versions starting at 1.1.0,
+it requires all 16 packages. It verifies the checksums,
 identities, exact-version dependencies and versioned file takeover rules.
 Mixed historical and split releases use the existing retention and grace
 policy. Historical assets and their checksums remain intact. Split packaging

@@ -19,8 +19,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from debian_packages import (ALL_PACKAGES, META_PACKAGE, release_layouts, validate_metapackage,
-                             validate_split_package, validate_version)
+from debian_packages import (ALL_PACKAGES, CXX_PACKAGES, META_PACKAGE, release_layouts, validate_cxx_package,
+                             validate_metapackage, validate_split_package, validate_version)
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -70,6 +70,8 @@ def verify_assets(directory, version):
     for name, path in identities.items():
         if name == META_PACKAGE:
             validate_metapackage(path, version)
+        elif name in CXX_PACKAGES:
+            validate_cxx_package(path, name, version)
         elif identities.keys() == ALL_PACKAGES:
             validate_split_package(path, name, version)
     return files

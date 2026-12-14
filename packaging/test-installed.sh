@@ -27,7 +27,7 @@ for arch in m68k arm x86_64; do
     test "$(dpkg-query -S "$frontend")" = "ptos-gcc-$suffix: $frontend"
     libgcc=$(realpath "$("$target-gcc" -print-libgcc-file-name)")
     test "$(dpkg-query -S "$libgcc")" = "ptos-gcc-$suffix: $libgcc"
-    for file in include/stdio.h lib/libcmini.a lib/ptos-crt0.o; do
+    for file in include/stdio.h lib/libc.a lib/ptos-crt0.o lib/ptos-elfcrt0.o; do
       path=$prefix/$target/sysroot/$file
       test "$(dpkg-query -S "$path")" = "ptos-sysroot-$suffix: $path"
     done
