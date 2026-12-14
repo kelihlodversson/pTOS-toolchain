@@ -164,9 +164,13 @@ esac
     (root / "gcc/config/ptos.opt").write_text("""\
 ; pTOS linker entry options.
 
-mptos-elf-entry
-Driver Target Var(ptos_elf_entry)
+-ptos-elf-entry
+Driver RejectNegative Negative(-ptos-basepage-entry)
 Select the standard pTOS ELF vector startup.
+
+-ptos-basepage-entry
+Driver RejectNegative Negative(-ptos-elf-entry)
+Select the legacy pTOS basepage startup.
 
 """)
     (root / "gcc/config/ptos.opt.urls").touch()
@@ -187,11 +191,11 @@ Select the standard pTOS ELF vector startup.
   "%{!T*:-static " PTOS_RELOCATABLE_LINK "} %{!e*:-e _start}}}}}}} "
 #define PTOS_LINK_MODE "%{static:-static} %{shared:-shared} %{rdynamic:-export-dynamic} "
 /* Leave room before .text for the standard startup's ELF note. */
-#define PTOS_TEXT_LAYOUT "%{mptos-elf-entry:-Ttext-segment=0x400000;:-Ttext=0}"
+#define PTOS_TEXT_LAYOUT "%{-ptos-elf-entry:-Ttext-segment=0x400000;:-Ttext=0}"
 
 #undef STARTFILE_PREFIX_SPEC
 #define STARTFILE_PREFIX_SPEC "/lib/"
-#define PTOS_STARTFILE "%{mptos-elf-entry:ptos-elfcrt0.o%s;:ptos-crt0.o%s}"
+#define PTOS_STARTFILE "%{-ptos-basepage-entry|!-ptos-elf-entry:ptos-crt0.o%s;:ptos-elfcrt0.o%s}"
 #undef STARTFILE_SPEC
 #define STARTFILE_SPEC "%{!shared:" PTOS_STARTFILE " crtbegin.o%s}"
 #undef ENDFILE_SPEC
@@ -205,7 +209,8 @@ def prepare_libstdcxx(root):
     driver = "gcc/cp/g++spec.cc"
     replace(root, driver, "  int library = 0;\n", "  int library = 0;\n  bool explicit_ptos_entry = false;\n")
     replace(root, driver, "\tcase OPT_static_libstdc__:\n", """\
-	case OPT_mptos_elf_entry:
+	case OPT__ptos_elf_entry:
+	case OPT__ptos_basepage_entry:
 	  explicit_ptos_entry = true;
 	  break;
 
@@ -217,7 +222,7 @@ def prepare_libstdcxx(root):
   new_decoded_options = XNEWVEC""")
     replace(root, driver, "  /* Add `-lstdc++' if we haven't already done so.  */", """\
   if (default_ptos_entry)
-    generate_option (OPT_mptos_elf_entry, NULL, 1, CL_DRIVER,
+    generate_option (OPT__ptos_elf_entry, NULL, 1, CL_DRIVER,
 		     &new_decoded_options[j++]);
 
   /* Add `-lstdc++' if we haven't already done so.  */""")

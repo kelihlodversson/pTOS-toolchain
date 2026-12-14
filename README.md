@@ -290,8 +290,8 @@ stack unwinding.
 
 Hosted `g++` links use the pTOS ELF vector entry supported by EmuCON and
 `Pexecve`. The C driver defaults to basepage startup. Use
-`-mptos-elf-entry` when building a C program for vector entry, or
-`-mno-ptos-elf-entry` for a C++ program launched with the legacy basepage
+`--ptos-elf-entry` when building a C program for vector entry, or
+`--ptos-basepage-entry` for a C++ program launched with the legacy basepage
 convention. Use `-mmintelf` to build an m68k PRG with basepage startup.
 
 The runtime is single-threaded, uses the C locale and targets static
