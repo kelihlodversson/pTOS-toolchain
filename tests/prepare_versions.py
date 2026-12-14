@@ -17,7 +17,12 @@ PROJECT = Path(__file__).resolve().parents[1]
 # The m68k patches name the m68k-only files they change.
 PREPARE_FILES = {
     "config.sub", "bfd/config.bfd", "gas/configure.tgt", "ld/configure.tgt",
-    "gcc/config.gcc", "libgcc/config.host",
+    "gcc/BASE-VER", "gcc/config.gcc", "libgcc/config.host", "libgcc/unwind-arm-common.inc",
+    "libstdc++-v3/configure", "libstdc++-v3/crossconfig.m4", "libstdc++-v3/acinclude.m4",
+    "libstdc++-v3/src/filesystem/dir-common.h", "libstdc++-v3/src/c++26/debugging.cc",
+    "libstdc++-v3/include/bits/basic_string.h",
+    *(f"libstdc++-v3/include/c_global/c{name}" for name in ("stdio", "stdlib", "time")),
+    *(f"libstdc++-v3/include/c_compatibility/{name}.h" for name in ("stdio", "stdlib", "time")),
 }
 TARGETS = {
     "m68k": "m68k-unknown-ptos-prgelf",

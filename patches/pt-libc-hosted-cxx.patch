@@ -1,0 +1,577 @@
+diff -ru --strip-trailing-cr a/include/errno.h b/include/errno.h
+--- a/include/errno.h
++++ b/include/errno.h
+@@ -39,3 +39,49 @@
+ #define EINPROGRESS 325
+ #define EAGAIN 326
+ #define EWOULDBLOCK EAGAIN
++
++/* FreeMiNT userspace error numbers used by <system_error>. */
++#define E2BIG 125
++#define EADDRNOTAVAIL 311
++#define EBADMSG 114
++#define EBUSY 2
++#define ECANCELED 351
++#define ECHILD 21
++#define ECONNABORTED 315
++#define ECONNRESET 316
++#define EDEADLK 22
++#define EFBIG 71
++#define EHOSTUNREACH 323
++#define EIDRM 115
++#define EILSEQ 27
++#define EIO 90
++#define EMLINK 82
++#define ENAMETOOLONG 86
++#define ENETDOWN 312
++#define ENETRESET 314
++#define ENETUNREACH 313
++#define ENFILE 50
++#define ENOBUFS 327
++#define ENODATA 117
++#define ENOEXEC 66
++#define ENOLCK 110
++#define ENOLINK 118
++#define ENOMSG 119
++#define ENOSPC 91
++#define ENOSR 120
++#define ENOSTR 121
++#define ENOTEMPTY 83
++#define ENOTRECOVERABLE 353
++#define ENOTSUP 350
++#define ENOTTY 87
++#define ENXIO 46
++#define EOVERFLOW 122
++#define EOWNERDEAD 352
++#define EPERM 38
++#define EPROTO 123
++#define EROFS 13
++#define ESPIPE 6
++#define ESRCH 20
++#define ETIME 124
++#define ETXTBSY 70
++#define EXDEV 48
+diff -ru --strip-trailing-cr a/include/stdio.h b/include/stdio.h
+--- a/include/stdio.h
++++ b/include/stdio.h
+@@ -136,11 +136,15 @@
+ int fcloseall(void);
+ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream);
+ size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
++typedef long fpos_t;
++int fgetpos(FILE *fp, fpos_t *pos);
++int fsetpos(FILE *fp, const fpos_t *pos);
+ int fseek(FILE *fp, long offset, int origin);
+ long ftell(FILE *stream);
+ void rewind(FILE *stream);
+ 
+ int setvbuf(FILE *stream, char *buf, int mode, size_t size);
++void setbuf(FILE *stream, char *buf);
+ 
+ int fputs(const char *s, FILE *stream);
+ int puts(const char *s);
+@@ -152,7 +156,7 @@
+ char* fgets(char *s, int n, FILE *stream);
+ int getc(FILE *stream);
+ /* No gets() anymore! */
+-#define getchar()  fgetc(stdin)
++int getchar(void);
+ int ungetc(int c, FILE *stream);
+ 
+ int scanf(const char *format, ...);
+diff -ru --strip-trailing-cr a/include/stdlib.h b/include/stdlib.h
+--- a/include/stdlib.h
++++ b/include/stdlib.h
+@@ -81,6 +81,8 @@
+ 
+ int abs(int n);
+ long labs(long n);
++long long llabs(long long n);
++#define MB_CUR_MAX 1
+ 
+ #define abs(j)  ((j) > 0 ? (j) : -(j))
+ 
+@@ -99,6 +101,13 @@
+ # define __ldiv_t_defined	1
+ #endif
+ 
++typedef struct {
++    long long quot;
++    long long rem;
++} lldiv_t;
++
++lldiv_t lldiv(long long numer, long long denom);
++
+ div_t div(int __numer, int __denom) __attribute__ ((__const__));
+ ldiv_t ldiv(long int __numer, long int __denom) __attribute__ ((__const__));
+ 
+diff -ru --strip-trailing-cr a/include/time.h b/include/time.h
+--- a/include/time.h
++++ b/include/time.h
+@@ -39,6 +39,12 @@
+ 	int tm_isdst;       /* daylight saving time */
+ };
+ 
++struct timespec
++{
++	time_t tv_sec;
++	long tv_nsec;
++};
++
+ struct timeval
+ {
+ 	time_t tv_sec;			/* seconds */
+@@ -54,6 +60,7 @@
+ extern long timezone;
+ extern char* tzname[2];
+ 
++double difftime(time_t end, time_t start);
+ time_t time(time_t *tloc);
+ void tzset(void);
+ clock_t clock(void);
+diff -ru --strip-trailing-cr a/include/unistd.h b/include/unistd.h
+--- a/include/unistd.h
++++ b/include/unistd.h
+@@ -10,6 +10,7 @@
+ ssize_t write (__ptos_fd_t __fd, __const void *__buf, size_t __n);
+ __ptos_fd_t open(const char *filename, int access, ...);
+ int close(__ptos_fd_t fd);
++__ptos_fd_t dup(__ptos_fd_t fd);
+ int unlink(const char *filename);
+ off_t lseek(__ptos_fd_t fd, off_t offset, int whence);
+ void _exit (int __status) __attribute__ ((__noreturn__));
+diff -ru --strip-trailing-cr a/sources/atexit.c b/sources/atexit.c
+--- a/sources/atexit.c
++++ b/sources/atexit.c
+@@ -1,35 +1,78 @@
+-/* from Dale Schumacher's dLibs */
+-/* heavily modified by ers and jrb */
+-/* and separated from main.c 5/5/92 sb */
++/*
++ * Process exit handlers for ISO C and the C++ ABI.
++ * Based on libcmini's atexit implementation from Dale Schumacher's dLibs.
++ */
+ 
+-#include <stddef.h>
++#include <stdint.h>
+ #include <stdlib.h>
+ #include "lib.h"
+ 
++struct exit_handler {
++    ExitFn function;
++    void (*destructor)(void *);
++    void *object;
++    void *dso;
++};
+ 
+-/* register a function for execution on termination
+- * Ansi requires atleast 32 entries, we make it dynamic and hope
+- * it meets the ansi requirement
+- */
+- 
+-extern ExitFn *_at_exit;
+-extern int _num_at_exit;
+-int atexit(ExitFn func)
+-{
+-	ExitFn *new_at_exit = _at_exit;
+-    
+-	if (_at_exit == NULL)
+-		new_at_exit = malloc(sizeof(ExitFn));
+-	else
+-		new_at_exit = realloc(new_at_exit, (size_t)((_num_at_exit + 1) * sizeof(ExitFn)));
+-
+-	if (new_at_exit == NULL)
+-		/* failure */
+-		return -1;
++/* crtbegin supplies a strong definition when GCC defaults to __cxa_atexit. */
++void *__dso_handle __attribute__((weak, visibility("hidden")));
++
++static struct exit_handler *handlers;
++static size_t handler_count;
++
++static int register_handler(struct exit_handler handler)
++{
++    struct exit_handler *entries;
++    if (handler_count == SIZE_MAX / sizeof(*handlers))
++        return -1;
++
++    entries = realloc(handlers, (handler_count + 1) * sizeof(*entries));
++    if (!entries)
++        return -1;
++
++    handlers = entries;
++    handlers[handler_count++] = handler;
++    return 0;
++}
++
++int atexit(ExitFn function)
++{
++    return register_handler((struct exit_handler){ .function = function });
++}
+ 
+-	_at_exit = new_at_exit;
+-	_at_exit[_num_at_exit++] = func;
++int __cxa_atexit(void (*destructor)(void *), void *object, void *dso)
++{
++    return register_handler((struct exit_handler){
++        .destructor = destructor, .object = object, .dso = dso
++    });
++}
++
++void __cxa_finalize(void *dso)
++{
++    size_t i = handler_count;
++    while (i > 0) {
++        struct exit_handler handler = handlers[--i];
++        if (handler.destructor && (!dso || dso == handler.dso)) {
++            handlers[i].destructor = NULL;
++            handler.destructor(handler.object);
++        }
++    }
++}
+ 
+-	/* success */
+-	return 0;
++void __call_exit_handlers(void)
++{
++    while (handler_count > 0) {
++        struct exit_handler handler = handlers[--handler_count];
++        if (handler.destructor)
++            handler.destructor(handler.object);
++        else if (handler.function)
++            handler.function();
++    }
++}
++
++void __free_exit_handlers(void)
++{
++    struct exit_handler *entries = handlers;
++    handlers = NULL;
++    free(entries);
+ }
+diff -ru --strip-trailing-cr a/sources/close.c b/sources/close.c
+--- a/sources/close.c
++++ b/sources/close.c
+@@ -1,5 +1,6 @@
+ #include <mint/osbind.h>
+ #include <stdio.h>
++#include <unistd.h>
+ #include <errno.h>
+ #include "lib.h"
+ 
+@@ -17,3 +18,14 @@
+     }
+     return 0;
+ }
++
++__ptos_fd_t dup(__ptos_fd_t fd)
++{
++    long result = Fdup(fd);
++    if (result < 0)
++    {
++        __set_errno(-result);
++        return -1;
++    }
++    return result;
++}
+diff -ru --strip-trailing-cr a/sources/exit.c b/sources/exit.c
+--- a/sources/exit.c
++++ b/sources/exit.c
+@@ -11,39 +11,24 @@
+ #include <mint/mintbind.h>
+ #include "lib.h"
+ 
+-ExitFn *_at_exit = NULL;
+-int _num_at_exit = 0;
+ #ifdef __ELF__
+ ExitFn __libc_rtld_fini;
+ #endif
+ 
+-static void run_exit_handlers(void)
+-{
+-    /* Pop before invoking: recursive exit cannot execute a callback twice.
+-     * Keep the allocation base intact if a callback registers another one. */
+-    while (_num_at_exit) {
+-        ExitFn function = _at_exit[--_num_at_exit];
+-        function();
+-    }
+-}
+-
+ void exit(int status)
+ {
+     long result;
+-    ExitFn *functions;
+-    run_exit_handlers();
++    __call_exit_handlers();
+ #ifdef __ELF__
+     if (__libc_rtld_fini) {
+         ExitFn fini = __libc_rtld_fini;
+         __libc_rtld_fini = NULL;
+         fini();
+-        run_exit_handlers();
++        __call_exit_handlers();
+     }
+ #endif
+ 
+-    functions = _at_exit;
+-    _at_exit = NULL;
+-    free(functions); /* CLONE_VM peers may keep the address space alive. */
++    __free_exit_handlers(); /* CLONE_VM peers may keep the address space alive. */
+ 
+     result = Ptermgrp(status);
+     if (result == -32L || result == -25L)
+diff -ru --strip-trailing-cr a/sources/fgetc.c b/sources/fgetc.c
+--- a/sources/fgetc.c
++++ b/sources/fgetc.c
+@@ -37,3 +37,8 @@
+ 	return ch;
+ }
+ int getc(FILE *stream) __attribute__((alias("fgetc")));
++
++int getchar(void)
++{
++	return fgetc(stdin);
++}
+diff -ru --strip-trailing-cr a/sources/free.c b/sources/free.c
+--- a/sources/free.c
++++ b/sources/free.c
+@@ -66,6 +66,6 @@
+ 	{
+ 		prev->prev->next = r->next;
+ 		r->next->prev = prev->prev;
+-		Mfree(prev);
++		Mfree(SBRK_BASE(prev));
+ 	}
+ }
+diff -ru --strip-trailing-cr a/sources/fseek.c b/sources/fseek.c
+--- a/sources/fseek.c
++++ b/sources/fseek.c
+@@ -33,3 +33,17 @@
+ 	return 0;
+ }
+ 
++
++int fgetpos(FILE *fp, fpos_t *pos)
++{
++	long offset = ftell(fp);
++	if (offset < 0)
++		return -1;
++	*pos = offset;
++	return 0;
++}
++
++int fsetpos(FILE *fp, const fpos_t *pos)
++{
++	return fseek(fp, *pos, SEEK_SET);
++}
+diff -ru --strip-trailing-cr a/sources/labs.c b/sources/labs.c
+--- a/sources/labs.c
++++ b/sources/labs.c
+@@ -14,3 +14,8 @@
+ {
+     return (n < 0) ? -n : n;
+ }
++
++long long llabs(long long n)
++{
++	return n < 0 ? -n : n;
++}
+diff -ru --strip-trailing-cr a/sources/ldiv.c b/sources/ldiv.c
+--- a/sources/ldiv.c
++++ b/sources/ldiv.c
+@@ -25,3 +25,9 @@
+ 	return res;
+ }
+ #endif
++
++lldiv_t lldiv(long long numer, long long denom)
++{
++	lldiv_t result = { numer / denom, numer % denom };
++	return result;
++}
+diff -ru --strip-trailing-cr a/sources/lib.h b/sources/lib.h
+--- a/sources/lib.h
++++ b/sources/lib.h
+@@ -20,6 +20,10 @@
+ 
+ /* automagically called, either on entry to main(), or by use of .init_array */
+ void __main (void);
++void __call_exit_handlers(void);
++void __free_exit_handlers(void);
++int __cxa_atexit(void (*destructor)(void *), void *object, void *dso);
++void __cxa_finalize(void *dso);
+ 
+ /* definitions needed in FILE related functions (fopen, fseek etc.) */
+ 
+diff -ru --strip-trailing-cr a/sources/mallint.h b/sources/mallint.h
+--- a/sources/mallint.h
++++ b/sources/mallint.h
+@@ -18,12 +18,14 @@
+ 	/* unsigned long alloc_size; */
+ };
+ 
+-#define MALLOC_ALIGNMENT 4
++#define MALLOC_ALIGNMENT (__BIGGEST_ALIGNMENT__ > 4 ? __BIGGEST_ALIGNMENT__ : 4)
+ #define ALLOC_EXTRA ((sizeof(struct mem_chunk) + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1))
+ 
+-#define SBRK_EXTRA ((sizeof(struct mem_chunk) + sizeof(size_t) + (MALLOC_ALIGNMENT - 1)) & ~(MALLOC_ALIGNMENT - 1))
++#define SBRK_EXTRA ((sizeof(struct mem_chunk) + sizeof(size_t) + sizeof(void *) + (MALLOC_ALIGNMENT - 1)) & ~(MALLOC_ALIGNMENT - 1))
+ #define SBRK_SIZE(ch) (*(size_t *)((char *)(ch) + sizeof(*(ch))))
+ 
++#define SBRK_BASE(ch) (*(void **)((char *)(ch) + sizeof(*(ch)) + sizeof(size_t)))
++
+ /* linked list of free blocks */
+ extern struct mem_chunk _mchunk_free_list;
+ 
+diff -ru --strip-trailing-cr a/sources/malloc.c b/sources/malloc.c
+--- a/sources/malloc.c
++++ b/sources/malloc.c
+@@ -1,5 +1,6 @@
+ #include <stddef.h>	/* for size_t */
+ #include <stdlib.h>
++#include <stdint.h>
+ #include <string.h>
+ #include <mint/osbind.h>
+ #include <errno.h>
+@@ -26,6 +27,11 @@
+ 	nf_debugprintf("malloc %lu -> ", n);
+ #endif
+ 	/* add a mem_chunk to required size and round up */
++	if (n > SIZE_MAX - ALLOC_EXTRA - SBRK_EXTRA - 8192 - 2 * MALLOC_ALIGNMENT)
++	{
++		errno = ENOMEM;
++		return NULL;
++	}
+ 	n = ALLOC_EXTRA + ((n + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1));
+ 
+ 	/* look for first block big enough in free list */
+@@ -38,6 +44,7 @@
+ 	if (q == head)
+ 	{
+ 		size_t const page_size = 8192;
++		void *base;
+ 		if ((n + SBRK_EXTRA) > MINHUNK)
+ 		{
+ 			sz = n;
+@@ -51,8 +58,8 @@
+ 
+ 		sz = (sz + page_size - 1) & -page_size;
+ 
+-		q = (struct mem_chunk *) Malloc(sz);
+-		if (q == NULL) /* can't alloc any more? */
++		base = (void *) Malloc(sz + MALLOC_ALIGNMENT - 1);
++		if (!base) /* can't alloc any more? */
+ 		{
+ 			errno = ENOMEM;
+ #if MALLOC_DEBUG
+@@ -61,6 +68,11 @@
+ 			return NULL;
+ 		}
+ 
++		/* GEMDOS may return only a four-byte aligned address. */
++		q = (struct mem_chunk *)(((uintptr_t)base + MALLOC_ALIGNMENT - 1) &
++		                         -(uintptr_t)MALLOC_ALIGNMENT);
++		SBRK_BASE(q) = base;
++
+ 		/* Note: q may be below the highest allocated chunk */
+ 		p = head->next;
+ 		while (p != head && q > p)
+diff -ru --strip-trailing-cr a/sources/realloc.c b/sources/realloc.c
+--- a/sources/realloc.c
++++ b/sources/realloc.c
+@@ -1,5 +1,6 @@
+ #include <stddef.h>	/* for size_t */
+ #include <stdlib.h>
++#include <stdint.h>
+ #include <string.h>
+ #include <errno.h>
+ #include "mallint.h"
+@@ -39,6 +40,11 @@
+ 		return NULL;
+ 	}
+ 
++	if (n > SIZE_MAX - 3 * ALLOC_EXTRA - MALLOC_ALIGNMENT)
++	{
++		__set_errno(ENOMEM);
++		return NULL;
++	}
+ 	sz = ALLOC_EXTRA + ((n + MALLOC_ALIGNMENT - 1) & ~(MALLOC_ALIGNMENT - 1));
+ 
+ 	if (p->size > (sz + 2 * ALLOC_EXTRA))
+diff -ru --strip-trailing-cr a/sources/setlocale.c b/sources/setlocale.c
+--- a/sources/setlocale.c
++++ b/sources/setlocale.c
+@@ -1,23 +1,31 @@
+-#if defined(__x86_64__)
+-/* pt/libc ships no locale.h of its own, and the x32 build has no
+- * freestanding toolchain sysroot to supply one (the host's glibc one needs
+- * bits/locale.h), so declare the one function this file defines. */
+-char *setlocale(int category, const char *locale);
+-#else
+-#include "locale.h"
+-#endif
+-#include "string.h"
++#include <locale.h>
++#include <limits.h>
++#include <string.h>
+ 
+-/*
+- * this is basically a dummy function as standard TOS doesn't 
+- * know about locales
+- */
+ char *setlocale(int category, const char *locale)
+ {
+-    static char slocale[100];
+-
+-    strncpy(slocale, locale, 100);
+-
+-    return slocale;
++    static char name[] = "C";
++    if (category < LC_CTYPE || category > LC_ALL)
++        return NULL;
++    if (locale && *locale && strcmp(locale, "C") != 0 && strcmp(locale, "POSIX") != 0)
++        return NULL;
++    return name;
+ }
+ 
++struct lconv *localeconv(void)
++{
++    static struct lconv conventions = {
++        .decimal_point = ".", .thousands_sep = "", .grouping = "",
++        .int_curr_symbol = "", .currency_symbol = "", .mon_decimal_point = "",
++        .mon_thousands_sep = "", .mon_grouping = "", .positive_sign = "",
++        .negative_sign = "",
++        .int_frac_digits = CHAR_MAX, .frac_digits = CHAR_MAX,
++        .p_cs_precedes = CHAR_MAX, .p_sep_by_space = CHAR_MAX,
++        .n_cs_precedes = CHAR_MAX, .n_sep_by_space = CHAR_MAX,
++        .p_sign_posn = CHAR_MAX, .n_sign_posn = CHAR_MAX,
++        .int_p_cs_precedes = CHAR_MAX, .int_p_sep_by_space = CHAR_MAX,
++        .int_n_cs_precedes = CHAR_MAX, .int_n_sep_by_space = CHAR_MAX,
++        .int_p_sign_posn = CHAR_MAX, .int_n_sign_posn = CHAR_MAX,
++    };
++    return &conventions;
++}
+diff -ru --strip-trailing-cr a/sources/setvbuf.c b/sources/setvbuf.c
+--- a/sources/setvbuf.c
++++ b/sources/setvbuf.c
+@@ -7,3 +7,8 @@
+ 	return 0;
+ }
+ 
++
++void setbuf(FILE *stream, char *buf)
++{
++	(void)setvbuf(stream, buf, buf ? _IOFBF : _IONBF, BUFSIZ);
++}
+diff -ru --strip-trailing-cr a/sources/time.c b/sources/time.c
+--- a/sources/time.c
++++ b/sources/time.c
+@@ -15,3 +15,8 @@
+ 	return now.tv_sec;
+ }
+ 
++
++double difftime(time_t end, time_t start)
++{
++	return (double)end - (double)start;
++}

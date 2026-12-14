@@ -218,7 +218,10 @@ New releases produced after the all-target convenience change include
 `ptos-toolchain_VERSION_amd64.deb` in addition to the three SDK packages. The
 metapackage requires all SDKs at exactly VERSION; it is covered by SHA256SUMS,
 immutable identity validation and the normal Pages index/retention/grace policy.
-The publisher also accepts historical three-package releases. Never mutate
+Hosted C++ releases also include all three `ptos-cxx-<arch>` packages, each
+with an exact version dependency on its matching SDK. The publisher checks
+the complete set and accepts historical releases with three or four packages.
+Never mutate
 v0.1.0 to add an asset; introduce the package through the next official release.
 Until that release exists, `apt install ptos-toolchain` is not available from the
 production repository; installing its three SDKs directly remains supported.

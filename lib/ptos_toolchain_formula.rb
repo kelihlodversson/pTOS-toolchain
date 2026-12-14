@@ -5,9 +5,9 @@
 module PtosToolchainFormula
   def self.included(formula)
     formula.class_eval do
-      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/e1e89246d87f873dac0b28cf91839f44ea9ca8ac.tar.gz"
+      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/0753fd3acfeb1c90a7feeb083203c0272e0fe14f.tar.gz"
       version "16.2.0"
-      sha256 "cbfd4cd47d01e216c1136679eb0a27b4953a305d4375a95518b24f573eddb019"
+      sha256 "9a67e606fff50aa9d2c152a058f1016f7802069ef48cd773bdac16156ce8c5e6"
       license all_of: ["GPL-3.0-or-later", "LGPL-2.1-or-later"]
 
       depends_on "bison" => :build
@@ -32,10 +32,15 @@ module PtosToolchainFormula
         sha256 "c50c0e7f9cb188980e2cc97e4537626b1672441815587f1eab69d2a1bfbef5d2"
       end
 
+      resource "newlib" do
+        url "https://deb.debian.org/debian/pool/main/n/newlib/newlib_4.4.0.20231231.orig.tar.gz"
+        sha256 "0c166a39e1bf0951dfafcd68949fe0e4b6d3658081d6282f39aeefc6310f2f13"
+      end
+
       resource "pt-libc" do
-        url "https://github.com/kelihlodversson/pt-libc/archive/17594286a95f4cacfa70c1c061dd7d8a25d81b4f.tar.gz"
-        version "17594286a95f4cacfa70c1c061dd7d8a25d81b4f"
-        sha256 "3b2a74d998f8423a602f73bffc09a3b96af2867ed7b93b84ae09e1545e6bd8e6"
+        url "https://github.com/kelihlodversson/pt-libc/archive/02ed1ccac5dab1030df816e666e4400e1cbbab9e.tar.gz"
+        version "02ed1ccac5dab1030df816e666e4400e1cbbab9e"
+        sha256 "4ffdf25003feb061eb23f2450566d955ada9eb6eb29471038ff4c8c31ad0e62e"
       end
 
       resource "kconfiglib" do
@@ -49,7 +54,7 @@ module PtosToolchainFormula
     work = buildpath/"work"
     downloads = work/"downloads"
     downloads.mkpath
-    %w[gcc binutils].each do |name|
+    %w[gcc binutils newlib].each do |name|
       source = resource(name)
       cp source.cached_download, downloads/File.basename(source.url)
     end
@@ -74,6 +79,9 @@ module PtosToolchainFormula
     system "/bin/bash", "build.sh", arch, prefix,
            "--gcc", "16.2.0", "--binutils", "2.45"
     (pkgshare/"tests").install "tests/smoke.sh"
+    if (prefix/arch_target(arch)/"sysroot/lib/libstdc++.a").exist?
+      (pkgshare/"tests").install "tests/cxx-smoke.sh", "tests/cxx20-probe.cc"
+    end
     (pkgshare/"tests").install "tests/m68k_auto_inc_dec.py",
                                "tests/m68k-auto-inc-dec.c",
                                "tests/m68k-auto-inc-dec-runtime.c",
@@ -99,5 +107,12 @@ module PtosToolchainFormula
       ENV.delete key
     end
     system "/bin/bash", pkgshare/"tests/smoke.sh", prefix, arch
+    cxx_smoke = pkgshare/"tests/cxx-smoke.sh"
+    system "/bin/bash", cxx_smoke, prefix, arch if cxx_smoke.exist?
+  end
+
+  def arch_target(arch)
+    { "m68k" => "m68k-unknown-ptos-prgelf", "arm" => "arm-unknown-ptos-elf",
+      "x86_64" => "x86_64-unknown-ptos-elfx32" }.fetch(arch)
   end
 end

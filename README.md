@@ -1,6 +1,6 @@
 # pTOS toolchain
 
-Host-side C and C++ cross-compilers and a C SDK for building pTOS applications
+Host-side C and C++ cross-compilers and SDKs for building pTOS applications
 and kernels.
 These packages run on your development computer; they do not install or run the
 pTOS operating system.
@@ -143,10 +143,14 @@ without downloading or building anything:
 ./build.sh all "$HOME/opt/ptos-gcc15" gcc --gcc 15.3.0
 ```
 
-The optional third positional argument selects `binutils`, `gcc` or `sdk`;
-omitting it builds all stages. Install matching Binutils before running the
+The optional third positional argument selects `binutils`, `gcc`, `sdk` or `cxx`.
+Omitting it builds all stages supported by the selected GCC recipe. Install matching Binutils before running the
 `gcc` stage alone. This stage installs both target-prefixed drivers, `gcc` and
-`g++`, and libgcc. Use separate installation prefixes to retain several SDKs.
+`g++`, and libgcc. The `sdk` stage installs the C sysroot. With GCC 16.2.0
+and its C SDK installed, `cxx` builds the target C++ headers and static libraries.
+When upgrading an older build checkout, use a fresh work directory and rebuild
+GCC and the C SDK before adding the hosted runtime.
+Use separate installation prefixes to retain several SDKs.
 Source and compiler build directories are separated by version. The download
 cache is shared, including between versions.
 
@@ -233,9 +237,8 @@ programs. The `virt-m68k-cli-elf` configuration enables it.
 
 ## Compile freestanding C++
 
-Source builds include `g++` for all three targets. The SDK uses pt/libc and
-ships without libstdc++ or the C++ runtime. Compile C++ code that needs neither,
-then link with the matching `gcc` driver to use the SDK's startup and pt/libc.
+Source builds include `g++` for all three targets. Compile freestanding C++
+and link with the matching `gcc` driver to use the SDK's startup and pt/libc.
 Declare `main` with C linkage so the startup code can call it.
 
 ```cpp
@@ -256,6 +259,54 @@ m68k-unknown-ptos-prgelf-gcc hello.o -o hello.elf
 Shared libraries and dynamic executables use the corresponding pTOS
 runtime linker and entry ABI. The interpreter paths and loader flags are
 documented in [ELF shared libraries](https://github.com/kelihlodversson/pTOS/blob/master/doc/elf-shared.txt).
+
+## Compile hosted C++20
+
+The GCC 16.2.0 SDK builds static libstdc++, libsupc++ and libm for the default
+native application ABI on each target. On Debian, install the matching optional
+package. A hosted C++ package depends on the exact release version of its SDK.
+
+| Target | Hosted application ABI | Debian package |
+| --- | --- | --- |
+| x86-64 | x32 ILP32 | `ptos-cxx-x86-64` |
+| ARM | ARMv6K, ARM state, AAPCS hard-float with VFP | `ptos-cxx-arm` |
+| m68k | Native ELF32, 68000, stack calling convention | `ptos-cxx-m68k` |
+
+Use the default ABI flags for hosted programs. The x86-64 LP64 kernel and
+m68k alternate multilibs, including fastcall and short-int, have their existing
+freestanding support. Earlier GCC recipes also retain freestanding support.
+Exception handling uses DWARF unwind tables on x32, ARM EHABI tables on ARM,
+and GCC's setjmp/longjmp unwinder on m68k.
+
+```sh
+sudo apt install ptos-cxx-x86-64
+x86_64-unknown-ptos-elfx32-g++ -std=c++20 tests/cxx20-probe.cc -o PROBE.TOS
+```
+
+Declare `extern "C" int main()` for the pt/libc entry point. The installed-SDK
+probe exercises `std::string`, `std::span`, `std::vector`, narrow streams,
+global initialization and destruction, and typed exception handling with
+stack unwinding.
+
+Hosted `g++` links use the pTOS ELF vector entry supported by EmuCON and
+`Pexecve`. The C driver defaults to basepage startup. Use
+`--ptos-elf-entry` when building a C program for vector entry, or
+`--ptos-basepage-entry` for a C++ program launched with the legacy basepage
+convention. Use `-mmintelf` to build an m68k PRG with basepage startup.
+
+The runtime is single-threaded, uses the C locale and targets static
+executables. Threads and blocking synchronization need a pTOS thread API and
+a GCC gthread backend. Native TLS needs loader and scheduler initialization,
+an ABI for accessing it, and per-thread destructor support in pt/libc.
+Clock-backed C++ facilities need realtime and monotonic clock APIs and
+consistent timeout semantics. Filesystem support needs compatible file
+metadata, directory operations and error reporting across pTOS and pt/libc.
+Wide locale facilities and full extended-precision libm support are outside
+the current SDK. The C library sources live at [pt/libc](https://github.com/kelihlodversson/pt-libc).
+
+Run `tests/cxx-smoke.sh <prefix> <arch>` to check the installed headers and
+ELF ABI. SDK CI also boots pTOS under QEMU on all three targets, runs the
+probe as a child program and checks its destructor marker and exit status.
 
 ## Build the pTOS kernel
 

@@ -120,6 +120,14 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the pTOS runtime fixture
+        if: runner.os == 'Linux' && (env.GCC_VERSION == 'latest' || env.GCC_VERSION == '16.2.0')
+        uses: actions/checkout@v4
+        with:
+          repository: kelihlodversson/pTOS
+          ref: 637c5510c1a2dff2b8e16add918a34dc5a0ae96d
+          path: .work/ptos
+          submodules: recursive
       - name: Validate requested versions
         run: |
           python3 versions.py gcc "$GCC_VERSION"
@@ -139,6 +147,10 @@ jobs:
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
         run: brew install make gmp mpfr libmpc python xz
+      - name: Install native boot test dependencies
+        if: runner.os == 'Linux' && (env.GCC_VERSION == 'latest' || env.GCC_VERSION == '16.2.0')
+        run: |
+          sudo apt-get -o Acquire::Retries=3 install -y qemu-system-x86 qemu-system-arm qemu-system-misc ovmf dosfstools mtools
       - name: Check macOS host setup
         if: runner.os == 'macOS'
         run: |
@@ -152,7 +164,7 @@ jobs:
           python3 -m venv .work/venv
           .work/venv/bin/python -m pip install kconfiglib
           echo "$PWD/.work/venv/bin" >> "$GITHUB_PATH"
-      - name: Build toolchain and C SDK
+      - name: Build and verify the SDK
         env:
           JOBS: '3'
           TARGETS: ${{ matrix.targets }}
@@ -164,6 +176,19 @@ jobs:
             /bin/bash build.sh "$arch" "$prefix" \
               --gcc "$GCC_VERSION" --binutils "$BINUTILS_VERSION"
             /bin/bash tests/smoke.sh "$prefix" "$arch"
+            if [[ $("$prefix/bin/"*-gcc -dumpfullversion) == 16.2.0 ]]; then
+              /bin/bash tests/cxx-smoke.sh "$prefix" "$arch"
+              if [[ "$RUNNER_OS" == Linux ]]; then
+                kernel="$PWD/.work/ptos"
+                (cd "$kernel" && PATH="$prefix/bin:$PATH" bash "$GITHUB_WORKSPACE/tests/build-qemu-kernel.sh" "$arch")
+                case $arch in
+                  x86_64) image=pc-x86_64.efi ;;
+                  arm) image=virt-arm.elf ;;
+                  m68k) image=virt-m68k.elf ;;
+                esac
+                python3 tests/cxx-qemu.py "$arch" "$prefix" "$kernel/$image" "$kernel/tools/mkhdisk.sh"
+              fi
+            fi
             if [[ $arch == m68k && "$RUNNER_OS" == Linux ]]; then
               python3 tests/m68k_auto_inc_dec.py \
                 "$prefix/bin/m68k-unknown-ptos-prgelf-gcc" --runner qemu-m68k
