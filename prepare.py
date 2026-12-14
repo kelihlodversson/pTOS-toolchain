@@ -8,6 +8,7 @@ all three: config.sub, the common config.gcc block and the generated ptos.h.
 
 import argparse
 from pathlib import Path
+import subprocess
 
 
 def replace(root, path, original, replacement):
@@ -226,8 +227,7 @@ def prepare_libstdcxx(root):
 		     &new_decoded_options[j++]);
 
   /* Add `-lstdc++' if we haven't already done so.  */""")
-    # Use the generic single-threaded port with the pt/libc headers and
-    # libraries. The configure probes can link against the installed C SDK.
+    # Use the generic port with the pt/libc headers and archives.
     for path in ("crossconfig.m4", "configure"):
         replace(root, f"libstdc++-v3/{path}", "  *-fuchsia*)\n    SECTION_FLAGS=",
                 "  *-ptos-* | *-fuchsia*)\n    SECTION_FLAGS=")
@@ -275,6 +275,52 @@ def prepare_libstdcxx(root):
                         "#ifndef __ptos__\n" + declaration + "#endif\n")
 
 
+def prepare_gthreads(root):
+    # pt/libc supplies these pthread functions in its static libc archive.
+    # Do not let weak references suppress extraction from that archive.
+    path = "libgcc/gthr-posix.h"
+    replace(root, path, "#include <pthread.h>\n", """\
+#include <pthread.h>
+#ifdef __ptos__
+# include <sched.h>
+# undef GTHREAD_USE_WEAK
+# define GTHREAD_USE_WEAK 0
+#endif
+""")
+    replace(root, path, "#ifndef __BIONIC__\n__gthrw(pthread_cancel)",
+            "#if !defined(__BIONIC__) && !defined(__ptos__)\n__gthrw(pthread_cancel)")
+    for line in ("typedef pthread_rwlock_t", "#define __GTHREAD_RWLOCK_INIT",
+                 "__gthrw(pthread_rwlock_rdlock)", "__GTHREAD_INLINE int\n__gthread_rwlock_rdlock"):
+        replace(root, path, "#ifndef __cplusplus\n" + line,
+                "#if !defined(__cplusplus) && !defined(__ptos__)\n" + line)
+
+    # LP64 on x86 is reserved for the freestanding kernel. ColdFire uses
+    # the classic runtime. Their libgcc multilibs have no pthread ABI.
+    replace(root, path, "#define __GTHREADS 1\n", """\
+#if defined(__ptos__) && !defined(__cplusplus) && (defined(__LP64__) || defined(__mcoldfire__))
+# include "gthr-single.h"
+#else
+#define __GTHREADS 1
+""")
+    replace(root, path, "#endif /* ! GCC_GTHR_POSIX_H */", """\
+#endif /* hosted ILP32 ABI */
+#endif /* ! GCC_GTHR_POSIX_H */""")
+
+    # The pTOS CRT initializes native ELF TLS and pt/libc owns its exit list.
+    for path in ("crossconfig.m4", "configure"):
+        name = f"libstdc++-v3/{path}"
+        marker = "  *-ptos-* | *-fuchsia*)\n"
+        if path == "configure":
+            defs = ("$as_echo '#define HAVE_TLS 1' >>confdefs.h\n"
+                    "$as_echo '#define HAVE___CXA_THREAD_ATEXIT_IMPL 1' >>confdefs.h\n")
+        else:
+            defs = "    AC_DEFINE(HAVE_TLS)\n    AC_DEFINE(HAVE___CXA_THREAD_ATEXIT_IMPL)\n"
+        replace(root, name, marker, "  *-ptos-*)\n"
+                "    SECTION_FLAGS='-ffunction-sections -fdata-sections'\n"
+                + ("    AC_SUBST(SECTION_FLAGS)\n" if path == "crossconfig.m4" else "")
+                + defs + "    ;;\n\n  *-fuchsia*)\n")
+
+
 def prepare_arm_unwinder(root):
     # pTOS loads static applications by rebasing absolute relocation slots.
     # Use the executable's EHABI table directly, without the optional weak
@@ -299,8 +345,14 @@ def main():
         prepare_gcc(args.source, args.arch)
         if (args.source / "gcc/BASE-VER").read_text().strip() == "16.2.0":
             prepare_libstdcxx(args.source)
+            prepare_gthreads(args.source)
+            patch = Path(__file__).with_name("patches") / "gcc-16.2.0-ptos-filesystem.patch"
+            with patch.open() as stream:
+                subprocess.run(["patch", "-d", str(args.source), "-p1", "--batch", "--silent"],
+                               stdin=stream, check=True)
             if args.arch == "arm":
                 prepare_arm_unwinder(args.source)
+            (args.source / ".ptos-posix").touch()
 
 
 if __name__ == "__main__":

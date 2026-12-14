@@ -266,11 +266,11 @@ The GCC 16.2.0 SDK builds static libstdc++, libsupc++ and libm for the default
 native application ABI on each target. On Debian, install the matching optional
 package. A hosted C++ package depends on the exact release version of its SDK.
 
-| Target | Hosted application ABI | Debian package |
-| --- | --- | --- |
-| x86-64 | x32 ILP32 | `ptos-cxx-x86-64` |
-| ARM | ARMv6K, ARM state, AAPCS hard-float with VFP | `ptos-cxx-arm` |
-| m68k | Native ELF32, 68000, stack calling convention | `ptos-cxx-m68k` |
+| Target | Hosted application ABI | Native runtime test | Debian package |
+| --- | --- | --- | --- |
+| x86-64 | x32 ILP32 | UEFI PC | `ptos-cxx-x86-64` |
+| ARM | ARMv6K, ARM state, AAPCS hard-float with VFP | Cortex-A7 `virt` | `ptos-cxx-arm` |
+| m68k | Native ELF32, stack calling convention | MMU-enabled 68040 `virt` | `ptos-cxx-m68k` |
 
 Use the default ABI flags for hosted programs. The x86-64 LP64 kernel and
 m68k alternate multilibs, including fastcall and short-int, have their existing
@@ -294,19 +294,30 @@ Hosted `g++` links use the pTOS ELF vector entry supported by EmuCON and
 `--ptos-basepage-entry` for a C++ program launched with the legacy basepage
 convention. Use `-mmintelf` to build an m68k PRG with basepage startup.
 
-The runtime is single-threaded, uses the C locale and targets static
-executables. Threads and blocking synchronization need a pTOS thread API and
-a GCC gthread backend. Native TLS needs loader and scheduler initialization,
-an ABI for accessing it, and per-thread destructor support in pt/libc.
-Clock-backed C++ facilities need realtime and monotonic clock APIs and
-consistent timeout semantics. Filesystem support needs compatible file
-metadata, directory operations and error reporting across pTOS and pt/libc.
-Wide locale facilities and full extended-precision libm support are outside
-the current SDK. The C library sources live at [pt/libc](https://github.com/kelihlodversson/pt-libc).
+The runtime targets static ELF vector executables on a pTOS kernel with
+managed threads and native TLS, such as the pTOS revision used in SDK CI.
+`std::thread`, mutexes and condition variables use the pthread API in pt/libc.
+`thread_local` uses the native ELF TLS ABI and runs destructors at thread exit.
+`system_clock` uses realtime, while `steady_clock`, relative sleeps and
+steady-clock waits use the monotonic clock. For m68k, the threaded runtime
+requires the native MMU configuration on a 68040 or later.
+
+`std::filesystem` accepts drive-qualified paths, drive-relative paths such as
+`C:FILE.DAT`, and both `/` and `\` as directory separators. It uses wide
+native file metadata and pt/libc directory enumeration. Name casing and
+length, timestamp resolution, permissions, hard links and symbolic links
+depend on the mounted filesystem. For example, FAT has no native hard links
+or symbolic links and has coarse timestamps. Some POSIX operations still
+depend on libc APIs such as permission changes and filesystem space queries.
+The runtime uses the C locale. Wide locale facilities and full extended-precision
+libm support are outside the current SDK. [pt/libc](https://github.com/kelihlodversson/pt-libc)
 
 Run `tests/cxx-smoke.sh <prefix> <arch>` to check the installed headers and
-ELF ABI. SDK CI also boots pTOS under QEMU on all three targets, runs the
-probe as a child program and checks its destructor marker and exit status.
+ELF ABI. SDK CI boots pTOS under QEMU on all three targets and runs both
+the baseline and runtime probes from the installed SDK. The runtime probe
+checks mutex contention, notification and timed waits, TLS initialization
+and destruction, clock changes, and filesystem operations on a writable
+FAT disk.
 
 ## Build the pTOS kernel
 

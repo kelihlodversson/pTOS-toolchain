@@ -4,17 +4,19 @@ set -euo pipefail
 arch=$1 target=$2 prefix=$3 work=$4 jobs=$5
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$project/host.sh"
-revision=02ed1ccac5dab1030df816e666e4400e1cbbab9e
+revision=8e3ffa4487ea9aac33d404fc9abe43beb26d0154
 source="$work/$arch/pt-libc-$revision"
 build="$work/$arch/pt-libc-hosted-build-$revision-${6:-default}"
 sysroot="$prefix/$target/sysroot"
 cc="$prefix/bin/$target-gcc"
 
 # An sdk-only update also needs a driver built for the new archive name.
-lib_spec=$("$cc" -dumpspecs | sed -n '/^\*lib:$/ { n; p; }')
-if [[ $lib_spec == *-lcmini* ]]; then
-    echo "Rebuild the gcc stage in a fresh PTOS_WORKDIR before installing pt/libc." >&2
-    exit 1
+if [[ ${7:-} != headers ]]; then
+    lib_spec=$("$cc" -dumpspecs | sed -n '/^\*lib:$/ { n; p; }')
+    if [[ $lib_spec == *-lcmini* ]]; then
+        echo "Rebuild the gcc stage in a fresh PTOS_WORKDIR before installing pt/libc." >&2
+        exit 1
+    fi
 fi
 
 if [[ ! -f $source/Makefile ]]; then
@@ -51,6 +53,9 @@ make_pt_libc=("$MAKE" -C "$source" BUILDDIR="$build" CROSSPREFIX="$prefix/bin/$t
     'ARCH_CFLAGS=-fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables')
 "${make_pt_libc[@]}" "$config"
 "${make_pt_libc[@]}" PREFIX_FOR_INCLUDE="$sysroot/include" install-include
+if [[ ${7:-} == headers ]]; then
+    exit 0
+fi
 
 # pt/libc only builds the user ABI on ARM and x86-64. The m68k startup
 # and archives have to follow GCC's CPU/calling-convention multilib layout.

@@ -20,6 +20,9 @@ def run(arch, prefix, kernel, disk_builder, work):
     stage = work / "stage"
     stage.mkdir()
     subprocess.run(["bash", TESTS / "cxx-smoke.sh", prefix, arch, stage / "PROBE.TOS"], check=True)
+    driver = prefix / "bin" / TARGETS[arch]
+    subprocess.run([f"{driver}-g++", "-std=c++20", TESTS / "cxx-runtime-probe.cc",
+                    "-o", stage / "RUNTIME.TOS"], check=True)
     subprocess.run([prefix / "bin" / f"{TARGETS[arch]}-gcc", "--ptos-elf-entry", TESTS / "cxx-launcher.c",
                     "-o", stage / "EMUCON.TOS"], check=True)
     disk = work / "disk.img"
@@ -55,15 +58,18 @@ def run(arch, prefix, kernel, disk_builder, work):
                         (arch == "x86_64" and boot_log.count("EFI entry reached") > 1)):
                     break
                 _, started, result = boot_log.partition("C++20 launcher: BEGIN")
-                if started and "C++20 launcher: exit status " in result:
-                    before, _, status = result.partition("C++20 launcher: exit status ")
-                    if "\n" not in status:
-                        time.sleep(0.1)
-                        continue
-                    if status.splitlines()[0] == "0" and "C++20 global destructor ran" in before:
-                        print(f"{arch}: QEMU verified construction, exception unwinding, destruction and exit status 0")
+                if started:
+                    lines = result.rpartition("\n")[0].splitlines()
+                    exits = [line for line in lines if line.startswith("C++20 launcher:")]
+                    if ("C++20 launcher: baseline exit status 0" in exits
+                            and "C++20 launcher: runtime exit status 0" in exits
+                            and "C++20 global destructor ran" in lines
+                            and "C++20 hosted runtime: PASS" in lines):
+                        print(f"{arch}: QEMU verified the C++20 baseline, threads, TLS, clocks and filesystem")
                         return
-                    break
+                    if (any(line.startswith("C++20 hosted runtime: FAIL") for line in lines)
+                            or len(exits) == 2):
+                        break
                 time.sleep(0.1)
             if serial.exists():
                 print(serial.read_text(errors="replace")[-8000:])
