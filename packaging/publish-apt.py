@@ -19,7 +19,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from debian_packages import SDK_PACKAGES as PACKAGES, ALL_PACKAGES, META_PACKAGE, validate_metapackage
+from debian_packages import (SDK_PACKAGES as PACKAGES, ALL_PACKAGES, CXX_PACKAGES,
+                             META_PACKAGE, validate_cxx_package, validate_metapackage)
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -40,7 +41,7 @@ def identity(path):
     fields = dict(line.split(': ', 1) for line in values.splitlines())
     result = tuple(fields[k] for k in ('Package', 'Version', 'Architecture'))
     name, version, arch = result
-    if name not in ALL_PACKAGES or arch != 'amd64':
+    if name not in (ALL_PACKAGES | CXX_PACKAGES.keys()) or arch != 'amd64':
         raise ValueError(f'Unexpected package identity: {result}')
     if path.name != f'{name}_{version}_{arch}.deb':
         raise ValueError(f'Noncanonical package filename: {path.name}')
@@ -55,8 +56,8 @@ def verify_assets(directory, version):
             raise ValueError('Invalid or duplicate SHA256SUMS entry')
         checksums[match[2]] = match[1]
     files = sorted(directory.glob('*.deb'))
-    if len(files) not in (3, 4):
-        raise ValueError('Expected three historical SDK assets or four assets including ptos-toolchain')
+    if len(files) not in (3, 4, 7):
+        raise ValueError('Expected three or four historical assets, or seven SDK and C++ assets')
     identities = set()
     for path in files:
         if checksums.get(path.name) != digest(path):
@@ -66,9 +67,11 @@ def verify_assets(directory, version):
             raise ValueError(f'Expected version {version}, got {actual}')
         if name == META_PACKAGE:
             validate_metapackage(path, version)
+        if name in CXX_PACKAGES:
+            validate_cxx_package(path, name, version)
         identities.add(name)
-    if identities not in (PACKAGES, ALL_PACKAGES):
-        raise ValueError('Release must contain all three SDKs, with only the optional ptos-toolchain metapackage')
+    if identities not in (PACKAGES, ALL_PACKAGES, ALL_PACKAGES | CXX_PACKAGES.keys()):
+        raise ValueError('Release must contain every package in the historical or hosted C++ layout')
     return files
 
 

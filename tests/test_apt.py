@@ -68,18 +68,45 @@ else:
                                 ['ptos-sdk-m68k=0.1.0', 'ptos-sdk-arm=0.1.0', 'ptos-sdk-x86-64=0.1.0'])
                     self.assertEqual(log.read_text().splitlines(), expected)
 
-    def package(self, root, name, version, payload='hello'):
+    def package(self, root, name, version, payload='hello', depends=None):
         stage = root / 'stage'
         (stage / 'DEBIAN').mkdir(parents=True, exist_ok=True)
         (stage / 'DEBIAN').chmod(0o755)
         (stage / 'DEBIAN/control').write_text(
             f'Package: {name}\nVersion: {version}\nArchitecture: amd64\n'
-            'Maintainer: Test <test@example.org>\nDescription: test SDK\n')
+            'Maintainer: Test <test@example.org>\nDescription: test SDK\n'
+            + (f'Depends: {depends}\n' if depends else ''))
         (stage / 'payload').write_text(payload)
         out = root / f'{name}_{version}_amd64.deb'
         subprocess.run(['dpkg-deb', '--build', '--root-owner-group', str(stage), str(out)],
                        check=True, stdout=subprocess.DEVNULL)
         return out
+
+    def test_hosted_cxx_assets_require_all_targets_and_exact_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            version = '1.2.3'
+            for name in sorted(apt.PACKAGES):
+                self.package(root, name, version)
+            subprocess.run(['python3', PROJECT / 'packaging/package-toolchain.py', version, root],
+                           check=True, stdout=subprocess.DEVNULL)
+            for name, sdk in sorted(apt.CXX_PACKAGES.items()):
+                self.package(root, name, version, depends=f'{sdk} (= {version})')
+
+            def checksums():
+                (root / 'SHA256SUMS').write_text(''.join(f'{apt.digest(p)}  {p.name}\n'
+                                                        for p in sorted(root.glob('*.deb'))))
+
+            checksums()
+            self.assertEqual(len(apt.verify_assets(root, version)), 7)
+            wrong = self.package(root, 'ptos-cxx-arm', version, depends='ptos-sdk-arm (>= 1.2.3)')
+            checksums()
+            with self.assertRaisesRegex(ValueError, 'exact release version'):
+                apt.verify_assets(root, version)
+            wrong.unlink()
+            checksums()
+            with self.assertRaisesRegex(ValueError, 'Expected three or four'):
+                apt.verify_assets(root, version)
 
     def test_versions_conflicts_checksums_and_by_hash(self):
         with tempfile.TemporaryDirectory() as temporary:

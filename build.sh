@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <all|m68k|arm|x86_64> <install-prefix> [binutils|gcc|sdk] [--gcc VERSION] [--binutils VERSION]" >&2
+    echo "Usage: $0 <all|m68k|arm|x86_64> <install-prefix> [binutils|gcc|sdk|cxx] [--gcc VERSION] [--binutils VERSION]" >&2
     echo "       $0 --list-versions" >&2
     exit "${1:-2}"
 }
@@ -39,7 +39,7 @@ case $1 in
     *) usage ;;
 esac
 stage=${3:-all}
-case $stage in all|binutils|gcc|sdk) ;; *) usage ;; esac
+case $stage in all|binutils|gcc|sdk|cxx) ;; *) usage ;; esac
 
 # Resolve versions before creating directories or starting downloads.
 gcc_recipe_text=$(python3 "$project/versions.py" gcc "$gcc_version")
@@ -51,6 +51,10 @@ while IFS= read -r value; do gcc_recipe+=("$value"); done <<< "$gcc_recipe_text"
 while IFS= read -r value; do binutils_recipe+=("$value"); done <<< "$binutils_recipe_text"
 gcc_version=${gcc_recipe[0]}
 binutils_version=${binutils_recipe[0]}
+if [[ $stage == cxx && $gcc_version != 16.2.0 ]]; then
+    echo 'The hosted C++ SDK requires GCC 16.2.0' >&2
+    exit 2
+fi
 
 source "$project/host.sh"
 
@@ -137,6 +141,7 @@ build_gcc() (
             --with-sysroot="$prefix/$target/sysroot" --with-native-system-header-dir=/include \
             --with-gnu-as --with-gnu-ld --without-headers --disable-bootstrap \
             --enable-languages=c,c++ --disable-libstdcxx --disable-nls --disable-shared --disable-threads \
+            --disable-fixincludes \
             --disable-libssp --disable-libgomp --disable-libquadmath --disable-libatomic \
             ${host_gcc_options[@]+"${host_gcc_options[@]}"} ${options[@]+"${options[@]}"}
     fi
@@ -159,5 +164,14 @@ for arch in "${architectures[@]}"; do
     fi
     if [[ $stage == all || $stage == sdk ]]; then
         "$project/install-pt-libc.sh" "$arch" "$target" "$prefix" "$work" "$jobs" "gcc-$gcc_version-binutils-$binutils_version"
+    fi
+    if [[ $gcc_version == 16.2.0 && ( $stage == all || $stage == cxx ) ]]; then
+        gcc_archive=$(download "${gcc_recipe[1]}" "${gcc_recipe[2]}")
+        gcc_patch=
+        if [[ $arch == m68k ]]; then gcc_patch="$project/${gcc_recipe[3]}"; fi
+        prepare gcc "$arch" "$gcc_archive" "$gcc_patch" "$gcc_version"
+        math_archive=$(download https://deb.debian.org/debian/pool/main/n/newlib/newlib_4.4.0.20231231.orig.tar.gz \
+            0c166a39e1bf0951dfafcd68949fe0e4b6d3658081d6282f39aeefc6310f2f13)
+        "$project/install-cxx.sh" "$arch" "$target" "$prefix" "$work" "$jobs" "$gcc_version" "$math_archive"
     fi
 done

@@ -122,10 +122,11 @@ jobs:
           sudo install -d -o "$(id -un)" -g "$(id -gn)" "$prefix"
           ./build.sh '${{ matrix.arch }}' "$prefix"
           ./tests/smoke.sh "$prefix" '${{ matrix.arch }}'
+          ./tests/cxx-smoke.sh "$prefix" '${{ matrix.arch }}'
       - name: Assemble Debian package
         run: |
           python3 packaging/package-deb.py '${{ matrix.arch }}' \
-            '/opt/ptos/${{ matrix.arch }}' "$PACKAGE_VERSION" dist
+            '/opt/ptos/${{ matrix.arch }}' "$PACKAGE_VERSION" dist --with-cxx
       - uses: actions/upload-artifact@v4
         with:
           name: deb-${{ matrix.arch }}
@@ -214,7 +215,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 4
+          test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 7
           python3 packaging/prepare-bottles.py dist "$GH_REPO" "$RELEASE_TAG"
           (cd dist && sha256sum *.deb *.bottle*.tar.gz *.bottle.json > SHA256SUMS)
           gh release upload "$RELEASE_TAG" dist/*.deb dist/*.bottle*.tar.gz \

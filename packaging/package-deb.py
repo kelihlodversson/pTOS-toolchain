@@ -11,6 +11,8 @@ import struct
 import subprocess
 import tempfile
 
+from debian_packages import CXX_PACKAGES
+
 PROJECT = Path(__file__).resolve().parents[1]
 TARGETS = {
     'm68k': 'm68k-unknown-ptos-prgelf',
@@ -43,6 +45,7 @@ def main():
     parser.add_argument('version', help='Debian package version, e.g. 1.0.0 or 1.1.0~rc1')
     parser.add_argument('output_dir', type=Path)
     parser.add_argument('--work-dir', type=Path, default=Path(os.environ.get('PTOS_WORKDIR', PROJECT / '.work')))
+    parser.add_argument('--with-cxx', action='store_true', help='require and split out the hosted C++ component')
     args = parser.parse_args()
     if not re.fullmatch(r'[0-9][A-Za-z0-9.+~\-]*', args.version):
         parser.error('invalid Debian package version')
@@ -76,6 +79,33 @@ def main():
         install_path = Path('/opt/ptos') / args.arch
         sdk = root / install_path.relative_to('/')
         shutil.copytree(prefix, sdk, symlinks=True)
+        cxx = 'ptos-cxx-' + args.arch.replace('_', '-')
+        cxx_root = work / 'debian' / cxx
+        cxx_files = (
+            Path(target) / 'include/c++' / gcc['version'],
+            Path(target) / 'sysroot/include/math.h',
+            *(Path(target) / 'sysroot/lib' / library for library in ('libm.a', 'libstdc++.a', 'libsupc++.a')),
+            Path('share/licenses') / f'{target}-cxx',
+        )
+        if args.with_cxx or any((sdk / path).exists() for path in cxx_files):
+            for path in cxx_files:
+                if not (sdk / path).exists():
+                    parser.error(f'incomplete hosted C++ component: missing {path}')
+                destination_path = cxx_root / install_path.relative_to('/') / path
+                destination_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(sdk / path, destination_path)
+            cxx_docs = cxx_root / 'usr/share/doc' / cxx
+            cxx_docs.mkdir(parents=True)
+            shutil.copy2(PROJECT / 'tests/cxx20-probe.cc', cxx_docs)
+            shutil.copy2(PROJECT / 'tests/cxx-smoke.sh', cxx_docs)
+            control = cxx_root / 'DEBIAN'
+            control.mkdir()
+            (control / 'control').write_text(
+                f'Package: {cxx}\nVersion: {args.version}\nArchitecture: {host_arch}\n'
+                'Maintainer: Keli Hlodversson <keli@keli.dk>\nSection: devel\nPriority: optional\n'
+                f'Depends: {CXX_PACKAGES[cxx]} (= {args.version})\n'
+                f'Description: Hosted C++ runtime for pTOS ({args.arch})\n'
+                f' Target C++ headers and static libstdc++, libsupc++ and libm for {target}.\n')
         binaries = [p for p in sdk.rglob('*') if native_elf(p, signature)]
         if not binaries:
             parser.error('SDK contains no native host executables')
@@ -131,12 +161,16 @@ def main():
             f' and startup objects for {target}.\n'
         )
         # Normalize permissions after adding metadata too, regardless of umask.
-        for path in [root, *root.rglob('*')]:
-            if not path.is_symlink():
-                mode = path.stat().st_mode
-                path.chmod(0o755 if path.is_dir() or mode & 0o111 else 0o644)
-        subprocess.run(['dpkg-deb', '--root-owner-group', '-Zxz', '--build', str(root), str(destination)],
-                       check=True, env=environment)
+        packages = [(root, destination)]
+        if cxx_root.exists():
+            packages.append((cxx_root, destination.with_name(f'{cxx}_{args.version}_{host_arch}.deb')))
+        for package_root, output_path in packages:
+            for path in [package_root, *package_root.rglob('*')]:
+                if not path.is_symlink():
+                    mode = path.stat().st_mode
+                    path.chmod(0o755 if path.is_dir() or mode & 0o111 else 0o644)
+            subprocess.run(['dpkg-deb', '--root-owner-group', '-Zxz', '--build', str(package_root), str(output_path)],
+                           check=True, env=environment)
     print(destination)
 
 

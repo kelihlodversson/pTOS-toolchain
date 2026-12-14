@@ -32,6 +32,11 @@ module PtosToolchainFormula
         sha256 "c50c0e7f9cb188980e2cc97e4537626b1672441815587f1eab69d2a1bfbef5d2"
       end
 
+      resource "newlib" do
+        url "https://deb.debian.org/debian/pool/main/n/newlib/newlib_4.4.0.20231231.orig.tar.gz"
+        sha256 "0c166a39e1bf0951dfafcd68949fe0e4b6d3658081d6282f39aeefc6310f2f13"
+      end
+
       resource "pt-libc" do
         url "https://github.com/kelihlodversson/pt-libc/archive/02ed1ccac5dab1030df816e666e4400e1cbbab9e.tar.gz"
         version "02ed1ccac5dab1030df816e666e4400e1cbbab9e"
@@ -49,7 +54,7 @@ module PtosToolchainFormula
     work = buildpath/"work"
     downloads = work/"downloads"
     downloads.mkpath
-    %w[gcc binutils].each do |name|
+    %w[gcc binutils newlib].each do |name|
       source = resource(name)
       cp source.cached_download, downloads/File.basename(source.url)
     end
@@ -74,6 +79,9 @@ module PtosToolchainFormula
     system "/bin/bash", "build.sh", arch, prefix,
            "--gcc", "16.2.0", "--binutils", "2.45"
     (pkgshare/"tests").install "tests/smoke.sh"
+    if (prefix/arch_target(arch)/"sysroot/lib/libstdc++.a").exist?
+      (pkgshare/"tests").install "tests/cxx-smoke.sh", "tests/cxx20-probe.cc"
+    end
     (pkgshare/"tests").install "tests/m68k_auto_inc_dec.py",
                                "tests/m68k-auto-inc-dec.c",
                                "tests/m68k-auto-inc-dec-runtime.c",
@@ -99,5 +107,12 @@ module PtosToolchainFormula
       ENV.delete key
     end
     system "/bin/bash", pkgshare/"tests/smoke.sh", prefix, arch
+    cxx_smoke = pkgshare/"tests/cxx-smoke.sh"
+    system "/bin/bash", cxx_smoke, prefix, arch if cxx_smoke.exist?
+  end
+
+  def arch_target(arch)
+    { "m68k" => "m68k-unknown-ptos-prgelf", "arm" => "arm-unknown-ptos-elf",
+      "x86_64" => "x86_64-unknown-ptos-elfx32" }.fetch(arch)
   end
 end

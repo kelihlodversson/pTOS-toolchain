@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Boot a pTOS kernel with a launcher that checks the hosted C++20 probe."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+TESTS = Path(__file__).resolve().parent
+TARGETS = {
+    "x86_64": "x86_64-unknown-ptos-elfx32",
+    "arm": "arm-unknown-ptos-elf",
+    "m68k": "m68k-unknown-ptos-prgelf",
+}
+
+
+def run(arch, prefix, kernel, disk_builder, work):
+    stage = work / "stage"
+    stage.mkdir()
+    subprocess.run(["bash", TESTS / "cxx-smoke.sh", prefix, arch, stage / "PROBE.TOS"], check=True)
+    subprocess.run([prefix / "bin" / f"{TARGETS[arch]}-gcc", TESTS / "cxx-launcher.c",
+                    "-o", stage / "EMUCON.TOS"], check=True)
+    disk = work / "disk.img"
+    qemu = [f"qemu-system-{arch}", "-nic", "none", "-display", "none", "-monitor", "none"]
+    if arch == "x86_64":
+        ovmf = Path(os.environ.get("OVMF_DIR", "/usr/share/OVMF"))
+        vars_file = work / "vars.fd"
+        shutil.copyfile(ovmf / "OVMF_VARS_4M.fd", vars_file)
+        boot = stage / "EFI/BOOT"
+        boot.mkdir(parents=True)
+        shutil.copyfile(kernel, boot / "BOOTX64.EFI")
+        qemu += ["-machine", "pc", "-cpu", "qemu64,+pdpe1gb", "-m", "256",
+                 "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
+                 "-drive", f"if=pflash,format=raw,file={vars_file}",
+                 "-drive", f"format=raw,file={disk}"]
+    else:
+        machine, cpu = ("virt,highmem=off", "cortex-a7") if arch == "arm" else ("virt", "m68040")
+        qemu += ["-machine", machine, "-cpu", cpu, "-m", "128", "-kernel", str(kernel),
+                 "-global", "virtio-mmio.force-legacy=false",
+                 "-drive", f"if=none,id=disk,format=raw,file={disk}",
+                 "-device", "virtio-blk-device,drive=disk"]
+    subprocess.run(["sh", disk_builder, disk, "33554432", *sorted(stage.iterdir())], check=True)
+
+    serial = work / "serial.log"
+    qemu += ["-serial", f"file:{serial}"]
+    with (work / "qemu.log").open("w") as qemu_log, subprocess.Popen(
+            qemu, stdout=qemu_log, stderr=subprocess.STDOUT) as process:
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline and process.poll() is None:
+                boot_log = serial.read_text(errors="replace") if serial.exists() else ""
+                if ("panic:" in boot_log or "process fault:" in boot_log or
+                        (arch == "x86_64" and boot_log.count("EFI entry reached") > 1)):
+                    break
+                _, started, result = boot_log.partition("C++20 launcher: BEGIN")
+                if started and "C++20 launcher: exit status " in result:
+                    before, _, status = result.partition("C++20 launcher: exit status ")
+                    if "\n" not in status:
+                        time.sleep(0.1)
+                        continue
+                    if status.splitlines()[0] == "0" and "C++20 global destructor ran" in before:
+                        print(f"{arch}: QEMU verified construction, exception unwinding, destruction and exit status 0")
+                        return
+                    break
+                time.sleep(0.1)
+            if serial.exists():
+                print(serial.read_text(errors="replace")[-8000:])
+            raise RuntimeError(f"{arch}: hosted C++20 probe failed in QEMU\n"
+                               + (work / "qemu.log").read_text(errors="replace")[-2000:])
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=TARGETS)
+    parser.add_argument("prefix", type=Path)
+    parser.add_argument("kernel", type=Path)
+    parser.add_argument("disk_builder", type=Path, help="pTOS tools/mkhdisk.sh")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ptos-cxx-") as workdir:
+        run(args.arch, args.prefix.resolve(), args.kernel.resolve(),
+            args.disk_builder.resolve(), Path(workdir))

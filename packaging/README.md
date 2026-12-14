@@ -13,6 +13,13 @@ headers and startup objects. It does not rebuild every historical recipe.
 | `ptos-sdk-arm` | `arm-unknown-ptos-elf` | `/opt/ptos/arm` |
 | `ptos-sdk-x86-64` | `x86_64-unknown-ptos-elfx32` | `/opt/ptos/x86_64` |
 
+Install `ptos-cxx-m68k`, `ptos-cxx-arm` or `ptos-cxx-x86-64` for the
+corresponding default hosted application ABI. The C++ packages own the target
+headers and static libstdc++, libsupc++ and libm. Each requires its SDK at the
+exact same Debian version. For a local install using GitHub Release assets,
+pass both files to APT in one transaction, for example
+`sudo apt install ./ptos-sdk-arm_*_amd64.deb ./ptos-cxx-arm_*_amd64.deb`.
+
 The initial packages run on Linux `amd64` hosts. That is the Debian package
 architecture even for the m68k and ARM cross compilers. Builds use
 `ubuntu-24.04`; the same binaries are installation-tested on Ubuntu 24.04

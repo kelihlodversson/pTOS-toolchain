@@ -31,3 +31,12 @@ for package in ptos-sdk-m68k ptos-sdk-arm ptos-sdk-x86-64; do
   apt-mark showauto | grep -Fx "$package"
 done
 bash packaging/test-installed.sh "$version"
+
+# Historical releases did not publish the optional hosted C++ packages.
+if [[ -f $work/repository/pool/main/ptos-cxx-x86-64_${version}_amd64.deb ]]; then
+  for arch in m68k arm x86_64; do
+    package=ptos-cxx-${arch//_/-}
+    sudo apt-get install -y "$package=$version"
+    bash "/usr/share/doc/$package/cxx-smoke.sh" /usr "$arch"
+  done
+fi

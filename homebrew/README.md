@@ -14,7 +14,7 @@ change the SDK sources. Update the source commit, its archive checksum,
 resource checksums and explicit build versions together when releasing a
 new SDK; use a formula revision for changes within the same GCC version.
 
-Homebrew fetches the GCC, Binutils, pt/libc and kconfiglib resources before
+Homebrew fetches the GCC, Binutils, pt/libc, Newlib and kconfiglib resources before
 the build. The installer populates the normal build script's download cache
 and pt/libc source directory, so `build.sh` and `install-pt-libc.sh` do not
 need to download anything in the build sandbox. kconfiglib's Python modules

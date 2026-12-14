@@ -42,6 +42,17 @@ class DebianPackages(unittest.TestCase):
                 (sysroot / 'lib').mkdir()
                 arm_elf = bytes.fromhex('7f454c4601010100000000000000000003002800')
                 (sysroot / 'lib/target.so').write_bytes(arm_elf)
+                cxx_paths = ()
+                if arch == 'arm':
+                    cxx_paths = (
+                        f'{target}/include/c++/{gcc}/span', f'{target}/sysroot/include/math.h',
+                        *(f'{target}/sysroot/lib/{archive}' for archive in ('libm.a', 'libstdc++.a', 'libsupc++.a')),
+                        f'share/licenses/{target}-cxx/COPYING.RUNTIME',
+                    )
+                    for relative in cxx_paths:
+                        path = prefix / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text(relative)
                 work = root / 'work' / arch
                 revision = '02ed1ccac5dab1030df816e666e4400e1cbbab9e'
                 for name in [f'gcc-{gcc}-src/COPYING3', f'gcc-{gcc}-src/COPYING.RUNTIME',
@@ -58,6 +69,14 @@ class DebianPackages(unittest.TestCase):
                 self.assertEqual(subprocess.check_output(['dpkg-deb', '-f', str(package), 'Architecture'], text=True).strip(),
                                  subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip())
                 subprocess.run(['dpkg-deb', '-x', str(package), str(installed)], check=True)
+                if cxx_paths:
+                    cxx = root / 'dist/ptos-cxx-arm_1.2.3~rc1_amd64.deb'
+                    exact_dependency = subprocess.check_output(['dpkg-deb', '-f', cxx, 'Depends'], text=True).strip()
+                    self.assertEqual(exact_dependency, 'ptos-sdk-arm (= 1.2.3~rc1)')
+                    self.assertTrue(all(not (installed / 'opt/ptos/arm' / path).exists() for path in cxx_paths))
+                    subprocess.run(['dpkg-deb', '-x', cxx, installed], check=True)
+                    for path in cxx_paths:
+                        self.assertEqual((installed / 'opt/ptos/arm' / path).read_text(), path)
                 link = installed / 'usr/bin' / f'{target}-gcc'
                 self.assertEqual(str(link.readlink()), f'/opt/ptos/{arch}/bin/{target}-gcc')
                 self.assertEqual((installed / f'opt/ptos/{arch}/{target}/sysroot/lib/target.so').read_bytes(), arm_elf)
@@ -65,6 +84,8 @@ class DebianPackages(unittest.TestCase):
                 info = json.loads((installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}/build-info.json').read_text())
                 self.assertEqual(info['gcc']['version'], gcc)
                 self.assertEqual(info['pt_libc_revision'], revision)
+                self.assertEqual(info['pt_libc_source'],
+                                 f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
                 docs = installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}'
                 for name in ('m68k_auto_inc_dec.py', 'm68k-auto-inc-dec.c', 'm68k-auto-inc-dec-runtime.c',
                              'm68k_reload_const_modes.py', 'm68k-reload-const-modes.c',

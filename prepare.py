@@ -63,13 +63,15 @@ x86_64-*-elf* | x86_64-*-rtems*""")
 def prepare_gcc(root, arch):
     if arch == "m68k":
         # The target registration, m68k/ptos.opt and the m68k backend fixes
-        # are part of each m68k patch in patches/. Only the driver specs of
-        # the generated cross-architecture ptos.h are added here.
+        # are part of each m68k patch in patches/. Build the startup parts
+        # used by the shared pTOS driver specs.
+        replace(root, "libgcc/config.host", "m68k-*-ptos-prgelf | m68k-*-elf* | fido-*-elf)", """\
+m68k-*-ptos-prgelf)
+	tmake_file="$tmake_file m68k/t-floatlib"
+	extra_parts="$extra_parts crtbegin.o crtend.o"
+	;;
+m68k-*-elf* | fido-*-elf)""")
         target_header = r"""
-#undef TARGET_OS_CPP_BUILTINS
-#define TARGET_OS_CPP_BUILTINS() \
-  do { builtin_define ("__ptos__"); GCC_HAVE_INITFINI_ARRAY_SUPPORT } while (0)
-
 #undef SUBTARGET_OVERRIDE_OPTIONS
 #define SUBTARGET_OVERRIDE_OPTIONS do { } while (0)
 
@@ -111,6 +113,12 @@ x86_64-*-elf*)
 """)
         replace(root, "libgcc/config.host", "x86_64-*-elf* | x86_64-*-rtems*)",
                 "x86_64-*-ptos-elfx32 | x86_64-*-elf* | x86_64-*-rtems*)")
+        replace(root, "libgcc/config.host", "case ${host} in\n\t  x86_64-*-rtems*)", """\
+case ${host} in
+	  x86_64-*-ptos-elfx32*)
+	    extra_parts="$extra_parts crtbegin.o crtend.o"
+	    ;;
+	  x86_64-*-rtems*)""")
         (root / "gcc/config/i386/t-ptos").write_text("""\
 MULTILIB_OPTIONS = m64/mx32 mno-red-zone
 MULTILIB_DIRNAMES = 64 x32 no-red-zone
@@ -129,7 +137,7 @@ MULTILIB_REQUIRED = m64 m64/mno-red-zone
 
 /* The SDK provides the ILP32 user ABI. LP64 is for freestanding kernels. */
 #undef STARTFILE_SPEC
-#define STARTFILE_SPEC "%{!shared:%{m64:%eUse -nostdlib for the LP64 kernel;:ptos-crt0.o%s}}"
+#define STARTFILE_SPEC "%{!shared:%{m64:%eUse -nostdlib for the LP64 kernel;:ptos-crt0.o%s crtbegin.o%s}}"
 #undef LIB_SPEC
 #define LIB_SPEC "%{!m64:-lc}"
 """
@@ -140,6 +148,7 @@ case ${target} in
     tm_file="${tm_file} ptos.h"
     gas=yes
     gnu_ld=yes
+    gcc_cv_initfini_array=yes
     use_gcc_stdint=provide
     # Build libgcc before installing the pTOS C library in the sysroot.
     inhibit_libc=true
@@ -152,7 +161,13 @@ esac
     (root / "gcc/config/ptos.h").write_text(r"""
 /* GCC driver settings for the pTOS C SDK. */
 #undef TARGET_OS_CPP_BUILTINS
-#define TARGET_OS_CPP_BUILTINS() builtin_define ("__ptos__")
+#define TARGET_OS_CPP_BUILTINS() \
+  do { builtin_define ("__ptos__"); \
+       builtin_define ("__GCC_HAVE_INITFINI_ARRAY_SUPPORT"); } while (0)
+
+/* pt/libc walks the ELF arrays directly. */
+#undef INIT_SECTION_ASM_OP
+#undef FINI_SECTION_ASM_OP
 
 /* When a caller supplies its own link or startup, leave its layout alone. */
 #define PTOS_APPLICATION_LINK \
@@ -163,12 +178,73 @@ esac
 #undef STARTFILE_PREFIX_SPEC
 #define STARTFILE_PREFIX_SPEC "/lib/"
 #undef STARTFILE_SPEC
-#define STARTFILE_SPEC "%{!shared:ptos-crt0.o%s}"
+#define STARTFILE_SPEC "%{!shared:ptos-crt0.o%s crtbegin.o%s}"
 #undef ENDFILE_SPEC
-#define ENDFILE_SPEC ""
+#define ENDFILE_SPEC "%{!shared:crtend.o%s}"
 #undef LIB_SPEC
 #define LIB_SPEC "-lc"
 """.lstrip() + target_header)
+
+
+def prepare_libstdcxx(root):
+    # Use the generic single-threaded port with the pt/libc headers and
+    # libraries. The configure probes can link against the installed C SDK.
+    for path in ("crossconfig.m4", "configure"):
+        replace(root, f"libstdc++-v3/{path}", "  *-fuchsia*)\n    SECTION_FLAGS=",
+                "  *-ptos-* | *-fuchsia*)\n    SECTION_FLAGS=")
+    # 68000 emits calls to legacy __sync helpers for atomic word updates.
+    # They are no more suitable here than out-of-line __atomic calls.
+    for path in ("acinclude.m4", "configure"):
+        replace(root, f"libstdc++-v3/{path}", "grep __atomic_ conftest.s",
+                "grep -E '__atomic_|__sync_' conftest.s")
+    replace(root, "libstdc++-v3/src/filesystem/dir-common.h",
+            "#if ! defined O_CLOEXEC && defined FD_CLOEXEC\n",
+            "#if ! defined O_CLOEXEC && defined FD_CLOEXEC && !defined __ptos__\n")
+    debugging = "libstdc++-v3/src/c++26/debugging.cc"
+    replace(root, debugging, "#include <csignal> // std::raise\n",
+            "#if __has_include(<signal.h>)\n#include <csignal> // std::raise\n#endif\n")
+    replace(root, debugging, """\
+  if (__gnu_cxx::debugger_signal_for_breakpoint > 0)
+    std::raise(__gnu_cxx::debugger_signal_for_breakpoint);
+""", """\
+#if __has_include(<signal.h>)
+  if (__gnu_cxx::debugger_signal_for_breakpoint > 0)
+    std::raise(__gnu_cxx::debugger_signal_for_breakpoint);
+#endif
+""")
+    # The pinned source's C++23 rvalue overload requires a ref-qualified
+    # lvalue overload. Earlier standards retain the original declaration.
+    replace(root, "libstdc++-v3/include/bits/basic_string.h",
+            "      substr(size_type __pos = 0, size_type __n = npos) const\n",
+            """\
+      substr(size_type __pos = 0, size_type __n = npos) const
+#if __cplusplus >= 202302L
+      &
+#endif
+""")
+    for header, functions in (
+        ("stdlib", ("system",)),
+        ("stdio", ("tmpfile", "tmpnam")),
+        ("time", ("asctime", "ctime")),
+    ):
+        for function in functions:
+            for path, declaration in (
+                (f"c_global/c{header}", f"  using ::{function};\n"),
+                (f"c_compatibility/{header}.h", f"using std::{function};\n"),
+            ):
+                replace(root, f"libstdc++-v3/include/{path}", declaration,
+                        "#ifndef __ptos__\n" + declaration + "#endif\n")
+
+
+def prepare_arm_unwinder(root):
+    # pTOS loads static applications by rebasing absolute relocation slots.
+    # Use the executable's EHABI table directly, without the optional weak
+    # shared-library lookup whose null address would also be rebased.
+    path = "libgcc/unwind-arm-common.inc"
+    replace(root, path, "  if (__gnu_Unwind_Find_exidx)\n",
+            "#if !defined(__ptos__)\n  if (__gnu_Unwind_Find_exidx)\n")
+    replace(root, path, "  else\n    {\n      eitp = &__exidx_start;\n",
+            "  else\n#endif\n    {\n      eitp = &__exidx_start;\n")
 
 
 def main():
@@ -182,6 +258,10 @@ def main():
         prepare_binutils(args.source, args.arch)
     else:
         prepare_gcc(args.source, args.arch)
+        if (args.source / "gcc/BASE-VER").read_text().strip() == "16.2.0":
+            prepare_libstdcxx(args.source)
+            if args.arch == "arm":
+                prepare_arm_unwinder(args.source)
 
 
 if __name__ == "__main__":
