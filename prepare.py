@@ -325,9 +325,11 @@ def prepare_m68k_hosted_driver(root):
     replace(root, driver, "  new_decoded_options[j++] = decoded_options[i++];\n", """\
   new_decoded_options[j++] = decoded_options[i++];
   if (default_ptos_cpu)
-    generate_option (OPT_mcpu_, "68020", 1, CL_DRIVER, &new_decoded_options[j++]);
+    generate_option (OPT_mcpu_, "68020", 1, CL_DRIVER | CL_TARGET,
+\t\t     &new_decoded_options[j++]);
   if (default_ptos_float)
-    generate_option (OPT_msoft_float, NULL, 1, CL_DRIVER, &new_decoded_options[j++]);
+    generate_option (OPT_msoft_float, NULL, 1, CL_DRIVER | CL_TARGET,
+\t\t     &new_decoded_options[j++]);
 """)
 
 
