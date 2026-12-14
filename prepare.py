@@ -320,6 +320,21 @@ def prepare_gthreads(root):
                 + ("    AC_SUBST(SECTION_FLAGS)\n" if path == "crossconfig.m4" else "")
                 + defs + "    ;;\n\n  *-fuchsia*)\n")
 
+    # The clock-lock probes normally link libpthread, while pTOS libc
+    # provides both functions directly.
+    for path in ("acinclude.m4", "configure"):
+        file = root / "libstdc++-v3" / path
+        source = file.read_text()
+        marker = '  LIBS="$LIBS -lpthread"\n'
+        if source.count(marker) != 3:
+            raise ValueError(f"{file}: expected three pthread clock probes")
+        file.write_text(source.replace(marker, """\
+  case $target in
+    *-ptos-*) ;;
+    *) LIBS="$LIBS -lpthread" ;;
+  esac
+"""))
+
 
 def prepare_arm_unwinder(root):
     # pTOS loads static applications by rebasing absolute relocation slots.
