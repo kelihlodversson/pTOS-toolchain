@@ -270,11 +270,10 @@ package. A hosted C++ package depends on the exact release version of its SDK.
 | --- | --- | --- | --- |
 | x86-64 | x32 ILP32 | UEFI PC | `ptos-cxx-x86-64` |
 | ARM | ARMv6K, ARM state, AAPCS hard-float with VFP | Cortex-A7 `virt` | `ptos-cxx-arm` |
-| m68k | Native ELF32, 68020 instructions, soft-float stack calling convention | MMU-enabled 68040 `virt` | `ptos-cxx-m68k` |
+| m68k | Native ELF32, soft-float stack calling convention | MMU-enabled 68040 `virt` | `ptos-cxx-m68k` |
 
-Use the default ABI flags for hosted programs. On m68k, hosted C++ uses 68020
-instructions for atomic operations. The C and freestanding defaults target
-68000. The x86-64 LP64 kernel and
+Use the default ABI flags for hosted programs. On m68k, the hosted library
+uses 68020 instructions for its atomic operations. The x86-64 LP64 kernel and
 m68k alternate multilibs, including fastcall and short-int, have their existing
 freestanding support. Earlier GCC recipes also retain freestanding support.
 Exception handling uses DWARF unwind tables on x32, ARM EHABI tables on ARM,
