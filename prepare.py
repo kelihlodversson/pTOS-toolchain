@@ -162,9 +162,12 @@ esac
     marker = "case ${target} in\ni[34567]86-*-linux* | x86_64-*-linux*)\n"
     replace(root, "gcc/config.gcc", marker, common_config + marker)
     (root / "gcc/config/ptos.opt").write_text("""\
+; pTOS linker entry options.
+
 mptos-elf-entry
 Driver Target Var(ptos_elf_entry)
 Select the standard pTOS ELF vector startup.
+
 """)
     (root / "gcc/config/ptos.opt.urls").touch()
     (root / "gcc/config/ptos.h").write_text(r"""
