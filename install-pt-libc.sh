@@ -51,11 +51,20 @@ make_pt_libc=("$MAKE" -C "$source" BUILDDIR="$build" CROSSPREFIX="$prefix/bin/$t
     'ARCH_CFLAGS=-fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables')
 "${make_pt_libc[@]}" "$config"
 "${make_pt_libc[@]}" PREFIX_FOR_INCLUDE="$sysroot/include" install-include
-"${make_pt_libc[@]}" -j "$jobs" libs startups
 
 # pt/libc only builds the user ABI on ARM and x86-64. The m68k startup
 # and archives have to follow GCC's CPU/calling-convention multilib layout.
 multilibs=$("$cc" -print-multi-lib)
+archives=()
+while IFS=';' read -r variant flags; do
+    if [[ $arch != m68k && -n $flags ]]; then
+        continue
+    fi
+    archives+=("$build/$variant/libc.a" "$build/$variant/libiiomini.a")
+done <<< "$multilibs"
+# The SDK ships static archives. Upstream's `libs` also builds shared DSOs.
+"${make_pt_libc[@]}" -j "$jobs" "${archives[@]}" startups
+
 while IFS=';' read -r variant flags; do
     if [[ $arch != m68k && -n $flags ]]; then
         continue
@@ -65,4 +74,5 @@ while IFS=';' read -r variant flags; do
     install -m 644 "$build/$variant/libc.a" "$build/$variant/libiiomini.a" "$library_dir/"
     install -m 644 "$build/$variant/objs/crt0.o" "$library_dir/ptos-crt0.o"
     install -m 644 "$build/$variant/objs/minicrt0.o" "$library_dir/ptos-minicrt0.o"
+    install -m 644 "$build/$variant/objs/elfcrt0.o" "$library_dir/ptos-elfcrt0.o"
 done <<< "$multilibs"

@@ -20,6 +20,8 @@ grep -Eq 'Class: +ELF32' <<< "$header"
 grep -Eq 'Type: +EXEC' <<< "$header"
 grep -Eq "Machine: +$machine" <<< "$header"
 grep -Eq "Data: .* $endian endian" <<< "$header"
+notes=$("$driver-readelf" -n "$output")
+grep -Fq '.note.ptos.entry' <<< "$notes"
 segments=$("$driver-readelf" -l "$output")
 if grep -Eq '^[[:space:]]+INTERP[[:space:]]' <<< "$segments"; then
     echo "$2: hosted C++20 probe unexpectedly needs a program interpreter" >&2

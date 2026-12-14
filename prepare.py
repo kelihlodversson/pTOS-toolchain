@@ -77,11 +77,13 @@ m68k-*-elf* | fido-*-elf)""")
 
 /* The MiNT ELF target uses the stack and floating-point ABI selected by
    the CPU flags. pTOS kernels pass -msoft-float explicitly. */
-#define PTOS_RELOCATABLE_LINK "%{!mmintelf:-q -Ttext=0} "
+#define PTOS_RELOCATABLE_LINK "%{!mmintelf:-q " PTOS_TEXT_LAYOUT "} "
 #undef LINK_SPEC
 #define LINK_SPEC PTOS_LINK_MODE PTOS_APPLICATION_LINK \
   "%{mmintelf:%{shared|pie|static-pie:%e-mmintelf requires a static executable} " \
   "-m m68kmintelf}"
+#undef STARTFILE_SPEC
+#define STARTFILE_SPEC "%{!shared:%{mmintelf:ptos-crt0.o%s;:" PTOS_STARTFILE "} crtbegin.o%s}"
 """
     elif arch == "arm":
         marker = " # Avoid special cases that are not obsolete\n"
@@ -95,7 +97,7 @@ m68k-*-elf* | fido-*-elf)""")
             replace(root, path, pattern, "arm-*-ptos-elf | " + pattern)
             replace(root, path, secondary, "\tarm-*-ptos-elf | " + secondary.lstrip())
         target_header = r"""
-#define PTOS_RELOCATABLE_LINK "-q -Ttext=0 "
+#define PTOS_RELOCATABLE_LINK "-q " PTOS_TEXT_LAYOUT " "
 #undef LINK_SPEC
 #define LINK_SPEC BPABI_LINK_SPEC " " PTOS_APPLICATION_LINK
 
@@ -137,7 +139,7 @@ MULTILIB_REQUIRED = m64 m64/mno-red-zone
 
 /* The SDK provides the ILP32 user ABI. LP64 is for freestanding kernels. */
 #undef STARTFILE_SPEC
-#define STARTFILE_SPEC "%{!shared:%{m64:%eUse -nostdlib for the LP64 kernel;:ptos-crt0.o%s crtbegin.o%s}}"
+#define STARTFILE_SPEC "%{!shared:%{m64:%eUse -nostdlib for the LP64 kernel;:" PTOS_STARTFILE " crtbegin.o%s}}"
 #undef LIB_SPEC
 #define LIB_SPEC "%{!m64:-lc}"
 """
@@ -146,6 +148,7 @@ MULTILIB_REQUIRED = m64 m64/mno-red-zone
 case ${target} in
 *-*-ptos-*)
     tm_file="${tm_file} ptos.h"
+    extra_options="${extra_options} ptos.opt"
     gas=yes
     gnu_ld=yes
     gcc_cv_initfini_array=yes
@@ -158,6 +161,11 @@ esac
 """
     marker = "case ${target} in\ni[34567]86-*-linux* | x86_64-*-linux*)\n"
     replace(root, "gcc/config.gcc", marker, common_config + marker)
+    (root / "gcc/config/ptos.opt").write_text("""\
+mptos-elf-entry
+Driver Target Var(ptos_elf_entry)
+Select the standard pTOS ELF vector startup.
+""")
     (root / "gcc/config/ptos.h").write_text(r"""
 /* GCC driver settings for the pTOS C SDK. */
 #undef TARGET_OS_CPP_BUILTINS
@@ -174,11 +182,14 @@ esac
   "%{!nostdlib:%{!nostartfiles:%{!shared:%{!r:%{!pie:%{!static-pie:" \
   "%{!T*:-static " PTOS_RELOCATABLE_LINK "} %{!e*:-e _start}}}}}}} "
 #define PTOS_LINK_MODE "%{static:-static} %{shared:-shared} %{rdynamic:-export-dynamic} "
+/* Leave room before .text for the standard startup's ELF note. */
+#define PTOS_TEXT_LAYOUT "%{mptos-elf-entry:-Ttext-segment=0x400000;:-Ttext=0}"
 
 #undef STARTFILE_PREFIX_SPEC
 #define STARTFILE_PREFIX_SPEC "/lib/"
+#define PTOS_STARTFILE "%{mptos-elf-entry:ptos-elfcrt0.o%s;:ptos-crt0.o%s}"
 #undef STARTFILE_SPEC
-#define STARTFILE_SPEC "%{!shared:ptos-crt0.o%s crtbegin.o%s}"
+#define STARTFILE_SPEC "%{!shared:" PTOS_STARTFILE " crtbegin.o%s}"
 #undef ENDFILE_SPEC
 #define ENDFILE_SPEC "%{!shared:crtend.o%s}"
 #undef LIB_SPEC
@@ -187,6 +198,25 @@ esac
 
 
 def prepare_libstdcxx(root):
+    driver = "gcc/cp/g++spec.cc"
+    replace(root, driver, "  int library = 0;\n", "  int library = 0;\n  bool explicit_ptos_entry = false;\n")
+    replace(root, driver, "\tcase OPT_static_libstdc__:\n", """\
+	case OPT_mptos_elf_entry:
+	  explicit_ptos_entry = true;
+	  break;
+
+	case OPT_static_libstdc__:
+""")
+    replace(root, driver, "  new_decoded_options = XNEWVEC", """\
+  bool default_ptos_entry = library > 0 && !explicit_ptos_entry;
+  num_args += default_ptos_entry;
+  new_decoded_options = XNEWVEC""")
+    replace(root, driver, "  /* Add `-lstdc++' if we haven't already done so.  */", """\
+  if (default_ptos_entry)
+    generate_option (OPT_mptos_elf_entry, NULL, 1, CL_DRIVER,
+		     &new_decoded_options[j++]);
+
+  /* Add `-lstdc++' if we haven't already done so.  */""")
     # Use the generic single-threaded port with the pt/libc headers and
     # libraries. The configure probes can link against the installed C SDK.
     for path in ("crossconfig.m4", "configure"):

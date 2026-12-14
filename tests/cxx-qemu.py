@@ -20,7 +20,7 @@ def run(arch, prefix, kernel, disk_builder, work):
     stage = work / "stage"
     stage.mkdir()
     subprocess.run(["bash", TESTS / "cxx-smoke.sh", prefix, arch, stage / "PROBE.TOS"], check=True)
-    subprocess.run([prefix / "bin" / f"{TARGETS[arch]}-gcc", TESTS / "cxx-launcher.c",
+    subprocess.run([prefix / "bin" / f"{TARGETS[arch]}-gcc", "-mptos-elf-entry", TESTS / "cxx-launcher.c",
                     "-o", stage / "EMUCON.TOS"], check=True)
     disk = work / "disk.img"
     qemu = [f"qemu-system-{arch}", "-nic", "none", "-display", "none", "-monitor", "none"]

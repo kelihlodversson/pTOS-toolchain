@@ -288,6 +288,12 @@ probe exercises `std::string`, `std::span`, `std::vector`, narrow streams,
 global initialization and destruction, and typed exception handling with
 stack unwinding.
 
+Hosted `g++` links use the pTOS ELF vector entry supported by EmuCON and
+`Pexecve`. The C driver defaults to basepage startup. Use
+`-mptos-elf-entry` when building a C program for vector entry, or
+`-mno-ptos-elf-entry` for a C++ program launched with the legacy basepage
+convention. Use `-mmintelf` to build an m68k PRG with basepage startup.
+
 The runtime is single-threaded, uses the C locale and targets static
 executables. Threads and blocking synchronization need a pTOS thread API and
 a GCC gthread backend. Native TLS needs loader and scheduler initialization,

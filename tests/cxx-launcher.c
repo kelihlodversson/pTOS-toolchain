@@ -3,10 +3,11 @@
 
 int main(void)
 {
-    static const char tail[2] = {0, 0};
+    char *args[] = {"C:\\PROBE.TOS", NULL};
+    char *env[] = {NULL};
 
     puts("C++20 launcher: BEGIN");
-    long status = Pexec(0, "C:\\PROBE.TOS", tail, 0);
+    long status = Pexecve(0, args[0], args, env);
     printf("C++20 launcher: exit status %ld\n", status);
     return status != 0;
 }
