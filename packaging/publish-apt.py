@@ -207,14 +207,8 @@ def remember(ledger, name, sha256):
 def write_pages_root(root):
     (root / '.nojekyll').touch()
     (root / 'CNAME').write_text('apt.ptos.dev\n')
-    (root / 'index.html').write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>pTOS SDK APT repository</title>'
-        '<h1>pTOS SDK APT repository</h1><p>Ubuntu 24.04+, amd64 hosts.</p>'
-        '<p><a href="ptos-archive-keyring.gpg">Archive signing key</a> · '
-        '<a href="https://github.com/kelihlodversson/pTOS-toolchain#install-the-sdk-with-apt-ubuntu-2404-amd64">'
-        'Installation instructions</a></p>'
-        '<pre>deb [arch=amd64 signed-by=/usr/share/keyrings/ptos-archive-keyring.gpg] '
-        'https://apt.ptos.dev stable main</pre></html>\n')
+    shutil.copyfile(PROJECT / 'packaging' / 'apt-index.html', root / 'index.html')
+    shutil.copyfile(PROJECT / 'packaging' / 'pt-os-wordmark.webp', root / 'pt-os-wordmark.webp')
 
 
 def fetch(url, destination):

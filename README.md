@@ -157,8 +157,9 @@ cache is shared, including between versions.
 `JOBS` controls Make parallelism. `PTOS_WORKDIR` selects the build directory,
 and `PTOS_CACHE` selects the download cache. Use a fresh work directory when
 changing the installation prefix, source recipe or host toolchain. When
-upgrading from libcmini, rebuild the GCC and SDK stages together in a fresh
-work directory so that the driver selects `libc.a` with `-lc`.
+upgrading an SDK that used the old `libcmini.a` archive, rebuild the GCC and SDK
+stages together in a fresh work directory so that the driver selects `libc.a`
+with `-lc`.
 `versions.json` records the supported recipes; `versions.py` selects and lists
 them. Run `python3 tests/test_versions.py` for the offline selection checks.
 With the source archives already cached, run
