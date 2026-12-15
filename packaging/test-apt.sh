@@ -24,8 +24,8 @@ for package in "${sdk_packages[@]}"; do
   packages+=("$package=$version")
 done
 if apt-cache madison ptos-toolchain | awk -v expected="$version" '$3 == expected { found=1 } END { exit !found }'; then
-  # A newer published release may otherwise supply the SDK candidates.
-  printf 'Package: %s\nPin: version %s\nPin-Priority: 1001\n' "${sdk_packages[*]}" "$version" > "$work/preferences"
+  # A newer published release may otherwise supply the SDK or component candidates.
+  printf 'Package: ptos-*\nPin: version %s\nPin-Priority: 1001\n' "$version" > "$work/preferences"
   sudo apt-get -o "Dir::Etc::Preferences=$work/preferences" install -y "ptos-toolchain=$version"
 else
   echo "Legacy three-package release $version: installing SDKs directly"
