@@ -240,6 +240,7 @@ else:
             apt.write_pages_root(root)
             self.assertTrue((root / '.nojekyll').is_file())
             self.assertIn('<!doctype html>', (root / 'index.html').read_text())
+            self.assertTrue((root / 'pt-os-wordmark.webp').is_file())
             self.assertEqual((root / 'CNAME').read_text(), 'apt.ptos.dev\n')
             size = apt.enforce_size(root, 10000)
             self.assertGreater(size, 0)

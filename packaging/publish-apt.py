@@ -208,6 +208,7 @@ def write_pages_root(root):
     (root / '.nojekyll').touch()
     (root / 'CNAME').write_text('apt.ptos.dev\n')
     shutil.copyfile(PROJECT / 'packaging' / 'apt-index.html', root / 'index.html')
+    shutil.copyfile(PROJECT / 'packaging' / 'pt-os-wordmark.webp', root / 'pt-os-wordmark.webp')
 
 
 def fetch(url, destination):
