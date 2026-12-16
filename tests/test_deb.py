@@ -54,7 +54,7 @@ class DebianPackages(unittest.TestCase):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         path.write_text(relative)
                 work = root / 'work' / arch
-                revision = 'e11e1260cf2766524e435d93f997cbe9c1aea25b'
+                revision = '2837d06e2ba6cc73e05b9e8f665c309b75bcf9df'
                 for name in [f'gcc-{gcc}-src/COPYING3', f'gcc-{gcc}-src/COPYING.RUNTIME',
                              f'binutils-{binutils}-src/COPYING3', f'pt-libc-{revision}/LICENSE.txt']:
                     p = work / name

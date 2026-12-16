@@ -4,7 +4,7 @@ set -euo pipefail
 arch=$1 target=$2 prefix=$3 work=$4 jobs=$5
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$project/host.sh"
-revision=e11e1260cf2766524e435d93f997cbe9c1aea25b
+revision=2837d06e2ba6cc73e05b9e8f665c309b75bcf9df
 source="$work/$arch/pt-libc-$revision"
 build="$work/$arch/pt-libc-hosted-build-$revision-${6:-default}"
 sysroot="$prefix/$target/sysroot"
