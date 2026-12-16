@@ -5,9 +5,9 @@
 module PtosToolchainFormula
   def self.included(formula)
     formula.class_eval do
-      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/0753fd3acfeb1c90a7feeb083203c0272e0fe14f.tar.gz"
+      url "https://github.com/kelihlodversson/pTOS-toolchain/archive/b9bfd6bf5edfb10a854c1138caabf510e75e08c3.tar.gz"
       version "16.2.0"
-      sha256 "9a67e606fff50aa9d2c152a058f1016f7802069ef48cd773bdac16156ce8c5e6"
+      sha256 "5088c907863778091f9578cf90325e14740d7041fa0493f404a5fab60a08c359"
       license all_of: ["GPL-3.0-or-later", "LGPL-2.1-or-later"]
 
       depends_on "bison" => :build
@@ -38,9 +38,9 @@ module PtosToolchainFormula
       end
 
       resource "pt-libc" do
-        url "https://github.com/kelihlodversson/pt-libc/archive/02ed1ccac5dab1030df816e666e4400e1cbbab9e.tar.gz"
-        version "02ed1ccac5dab1030df816e666e4400e1cbbab9e"
-        sha256 "4ffdf25003feb061eb23f2450566d955ada9eb6eb29471038ff4c8c31ad0e62e"
+        url "https://github.com/kelihlodversson/pt-libc/archive/e11e1260cf2766524e435d93f997cbe9c1aea25b.tar.gz"
+        version "e11e1260cf2766524e435d93f997cbe9c1aea25b"
+        sha256 "729a03ff4be5f9d1c934ff17a7ebfe3f07387c94303a6e132d1dff4a4865ae2e"
       end
 
       resource "kconfiglib" do
