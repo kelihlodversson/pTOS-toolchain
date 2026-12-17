@@ -2,7 +2,7 @@
 
 [Debian SDK packages](../.github/workflows/release-deb.yml) runs when a GitHub
 release is published, including prereleases. It builds the default GCC and
-Binutils recipes from that release's Git tag, together with libgcc, pt/libc,
+Binutils recipes from that release's Git tag, together with libgcc, ptLibc,
 headers and startup objects. It does not rebuild every historical recipe.
 
 ## Packages and supported hosts
@@ -114,9 +114,9 @@ Use `ptos-sdk-arm_*_amd64.deb` or `ptos-sdk-x86-64_*_amd64.deb` for the other
 targets. To install all targets, download `ptos-sdk-*_amd64.deb` and pass all
 three files to `apt-get install` together. `apt` installs the generated runtime
 dependencies, so CI does not need GCC build dependencies or a source build.
-Keep installing pTOS's other build tools and Python/kconfiglib as usual.
+Keep installing ptOS's other build tools and Python/kconfiglib as usual.
 
-For m68k, pTOS builds use:
+For m68k, ptOS builds use:
 
 ```sh
 make virt-m68k-cli-elf_defconfig
@@ -126,9 +126,9 @@ make CROSS_COMPILE=m68k-unknown-ptos-prgelf- \
 ```
 
 The corresponding ARM and PC compiler prefixes are in the
-[main README](../README.md). The existing pTOS `setup-toolchain` action uses
+[main README](../README.md). The existing ptOS `setup-toolchain` action uses
 different compiler names; adopting these assets there requires selecting the
-pTOS compiler prefixes as well as replacing its downloads. This change adds
+ptOS compiler prefixes as well as replacing its downloads. This change adds
 the producer workflow and installation instructions in the toolchain repository.
 
 ## Build, verification and publication
@@ -153,9 +153,9 @@ assets of the same name.
 
 Each installed package includes `/usr/share/doc/<package>/build-info.json`
 with the toolchain commit, target, GCC/Binutils recipes, archive checksums and
-source URLs, plus the pinned pt/libc revision. License texts and the SDK smoke
+source URLs, plus the pinned ptLibc revision. License texts and the SDK smoke
 script are installed alongside it. Source archives come from the recorded GNU
-URLs and pt/libc commit; local patches and build scripts are in the recorded
+URLs and ptLibc commit; local patches and build scripts are in the recorded
 toolchain commit's archive.
 
 For a trial build, use **Actions → SDK release packages → Run workflow** and

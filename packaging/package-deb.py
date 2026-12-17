@@ -140,7 +140,7 @@ def main():
                     gcc=gcc, binutils=binutils,
                     pt_libc_revision=revision,
                     toolchain_source=f'https://github.com/kelihlodversson/pTOS-toolchain/archive/{commit}.tar.gz',
-                    pt_libc_source=f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
+                    pt_libc_source=f'https://github.com/kelihlodversson/ptLibc/archive/{revision}.tar.gz')
         (docs / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
 
         # Resolve native shared-library requirements, excluding all target libraries.
@@ -157,7 +157,7 @@ def main():
             f'Installed-Size: {size}\nDepends: {depends}\n'
             'Homepage: https://github.com/kelihlodversson/pTOS-toolchain\n'
             f'Description: GCC, Binutils and C SDK for pTOS ({args.arch})\n'
-            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, pt/libc\n"
+            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, ptLibc\n"
             f' and startup objects for {target}.\n'
         )
         # Normalize permissions after adding metadata too, regardless of umask.

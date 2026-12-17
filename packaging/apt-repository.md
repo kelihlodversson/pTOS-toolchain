@@ -90,7 +90,7 @@ been generated or exported during this change.
    The verification job allows 30 minutes for HTTPS and deployment propagation;
    rerun a failed verification job after certificate setup. Never bypass TLS checks.
    Confirm the domain appears in this repository's Pages settings and the root
-   index identifies the pTOS SDK APT service, rather than the main website.
+   index identifies the ptOS SDK APT service, rather than the main website.
 7. The verify job runs on Ubuntu 24.04 and verifies public HEAD/GET
    responses, checks every deployed object's SHA256, verifies InRelease,
    Release.gpg and the history signature. The reusable installation workflow then installs all three exact SDK
