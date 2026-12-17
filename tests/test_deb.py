@@ -85,7 +85,7 @@ class DebianPackages(unittest.TestCase):
                 self.assertEqual(info['gcc']['version'], gcc)
                 self.assertEqual(info['pt_libc_revision'], revision)
                 self.assertEqual(info['pt_libc_source'],
-                                 f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
+                                 f'https://github.com/kelihlodversson/ptLibc/archive/{revision}.tar.gz')
                 docs = installed / f'usr/share/doc/ptos-sdk-{arch.replace("_", "-")}'
                 for name in ('m68k_auto_inc_dec.py', 'm68k-auto-inc-dec.c', 'm68k-auto-inc-dec-runtime.c',
                              'm68k_reload_const_modes.py', 'm68k-reload-const-modes.c',

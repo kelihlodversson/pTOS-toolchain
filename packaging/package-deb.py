@@ -140,7 +140,7 @@ def main():
                     gcc=gcc, binutils=binutils,
                     pt_libc_revision=revision,
                     toolchain_source=f'https://github.com/kelihlodversson/pTOS-toolchain/archive/{commit}.tar.gz',
-                    pt_libc_source=f'https://github.com/kelihlodversson/pt-libc/archive/{revision}.tar.gz')
+                    pt_libc_source=f'https://github.com/kelihlodversson/ptLibc/archive/{revision}.tar.gz')
         (docs / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
 
         # Resolve native shared-library requirements, excluding all target libraries.

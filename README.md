@@ -312,7 +312,7 @@ depend on the mounted filesystem. For example, FAT has no native hard links
 or symbolic links and has coarse timestamps. Some POSIX operations still
 depend on libc APIs such as permission changes and filesystem space queries.
 The runtime uses the C locale. Wide locale facilities and full extended-precision
-libm support are outside the current SDK. [ptLibc](https://github.com/kelihlodversson/pt-libc)
+libm support are outside the current SDK. [ptLibc](https://github.com/kelihlodversson/ptLibc)
 
 Run `tests/cxx-smoke.sh <prefix> <arch>` to check the installed headers and
 ELF ABI. SDK CI boots ptOS under QEMU on all three targets and runs both

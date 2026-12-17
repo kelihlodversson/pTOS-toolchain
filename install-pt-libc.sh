@@ -23,7 +23,7 @@ if [[ ! -f $source/Makefile ]]; then
     staging=$(mktemp -d "$work/$arch/pt-libc.XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
     git -C "$staging" init -q
-    git -C "$staging" fetch --depth=1 https://github.com/kelihlodversson/pt-libc.git "$revision"
+    git -C "$staging" fetch --depth=1 https://github.com/kelihlodversson/ptLibc.git "$revision"
     git -C "$staging" checkout -q --detach "$revision"
     mv -- "$staging" "$source"
 fi
