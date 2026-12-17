@@ -1,9 +1,9 @@
-# pTOS toolchain
+# pt/OS toolchain
 
-Host-side C and C++ cross-compilers and SDKs for building pTOS applications
+Host-side C and C++ cross-compilers and SDKs for building ptOS applications
 and kernels.
 These packages run on your development computer; they do not install or run the
-pTOS operating system.
+ptOS operating system.
 
 ## Getting started
 
@@ -73,22 +73,22 @@ x86_64-unknown-ptos-elfx32-gcc -dumpmachine
 Each prints its target prefix without `-gcc`. Continue with the
 [hello-world compilation examples](#build-a-c-application),
 [build-from-source instructions](#build), or
-[pTOS kernel toolchain setup](#build-the-ptos-kernel).
+[ptOS kernel toolchain setup](#build-the-ptos-kernel).
 
 ## SDK targets
 
 The default source recipes are GCC 16.2.0 and Binutils 2.45, together with libgcc,
-pt/libc headers/libraries and startup objects. Downloaded sources are checked
+ptLibc headers/libraries and startup objects. Downloaded sources are checked
 with SHA256.
 
 | Target | Default output | Additional mode |
 | --- | --- | --- |
 | `m68k-unknown-ptos-prgelf` | Big-endian ELF32, 68000 cdecl | `-mmintelf` for MiNT PRG+ELF, `-mfastcall` for register arguments |
-| `arm-unknown-ptos-elf` | Little-endian ELF32, ARMv6K ARM state, AAPCS hard-float | `-march`, `-mcpu` and `-mfpu` for pTOS's newer ARM boards |
+| `arm-unknown-ptos-elf` | Little-endian ELF32, ARMv6K ARM state, AAPCS hard-float | `-march`, `-mcpu` and `-mfpu` for ptOS's newer ARM boards |
 | `x86_64-unknown-ptos-elfx32` | Little-endian ELF32, `EM_X86_64` x32 (ILP32) | `-m64` for freestanding LP64, `ld -m i386pep` for the UEFI kernel image |
 
 The `-mmintelf` option changes the linker emulation. Object files are ELF in
-both modes, and `-mfastcall` selects its own compiler runtime and pt/libc
+both modes, and `-mfastcall` selects its own compiler runtime and ptLibc
 variant. GCC 12 supports the stack ABI only; `-mfastcall`
 and its multilibs require GCC 13 or newer. Link together objects that agree on
 the m68k calling convention.
@@ -98,7 +98,7 @@ The ordinary ELF mode also supports `-fPIC -shared` with a GOT and PLT.
 
 Publishing a GitHub release builds `amd64` host packages for all three targets:
 `ptos-sdk-m68k`, `ptos-sdk-arm` and `ptos-sdk-x86-64`. Each contains GCC,
-Binutils, libgcc, pt/libc and startup objects. Packages are built on Ubuntu
+Binutils, libgcc, ptLibc and startup objects. Packages are built on Ubuntu
 24.04 and tested together on a fresh runner before being attached to the
 release with `SHA256SUMS`. The same signed release packages are installation-tested
 on Ubuntu 24.04 and 26.04 amd64; official builds remain pinned to 24.04 to preserve
@@ -112,9 +112,9 @@ sudo apt-get install ./ptos-sdk-m68k_*_amd64.deb
 
 The SDKs install under `/opt/ptos/<target-arch>` and expose their target-prefixed
 commands in `/usr/bin`, so no PATH change is needed and all three can coexist.
-Use the compiler prefixes shown below when building pTOS. The packages provide
-the SDK; Make, Python and kconfiglib are still needed to build pTOS itself.
-See [Debian packaging](packaging/README.md) for a pinned-release pTOS CI example,
+Use the compiler prefixes shown below when building ptOS. The packages provide
+the SDK; Make, Python and kconfiglib are still needed to build ptOS itself.
+See [Debian packaging](packaging/README.md) for a pinned-release ptOS CI example,
 release version rules and manual package builds.
 
 ## Build
@@ -164,7 +164,7 @@ with `-lc`.
 them. Run `python3 tests/test_versions.py` for the offline selection checks.
 With the source archives already cached, run
 `python3 tests/prepare_versions.py /path/to/downloads` to verify archive
-checksums, patch application and pTOS source preparation for every supported
+checksums, patch application and ptOS source preparation for every supported
 release and target. This checks source preparation; it does not compile the toolchains.
 
 ### CI coverage
@@ -205,7 +205,7 @@ The build selects Homebrew's `gmake` (Apple's bundled Make is too old),
 finds Homebrew's GMP/MPFR/MPC prefixes on both Apple Silicon and Intel,
 uses the macOS system zlib, and supports Apple's tar and checksum tools.
 Set `MAKE` to override the
-GNU Make executable. The selected Make also builds pt/libc.
+GNU Make executable. The selected Make also builds ptLibc.
 
 ## Build a C application
 
@@ -214,7 +214,7 @@ GNU Make executable. The selected Make also builds pt/libc.
 
 int main(void)
 {
-    puts("Hello from pTOS");
+    puts("Hello from ptOS");
     return 0;
 }
 ```
@@ -226,20 +226,20 @@ arm-unknown-ptos-elf-gcc hello.c -o hello-arm.elf
 x86_64-unknown-ptos-elfx32-gcc hello.c -o hello-x32.elf
 ```
 
-The driver supplies the target's pt/libc and startup object for regular
-links. Native m68k and ARM executables keep relocations for pTOS's static
+The driver supplies the target's ptLibc and startup object for regular
+links. Native m68k and ARM executables keep relocations for ptOS's static
 ELF loader. The ARM driver uses word relocations so absolute addresses stay
 rebasable. x32 uses 4 KiB pages at the standard user image base. Keep the
 relocation records on binaries that need rebasing. For your own startup and
 linker script, use `-ffreestanding -nostdlib` and specify the layout directly.
 
-On m68k, enable `CONF_WITH_ELF_LOADER` in the pTOS kernel to run plain ELF
+On m68k, enable `CONF_WITH_ELF_LOADER` in the ptOS kernel to run plain ELF
 programs. The `virt-m68k-cli-elf` configuration enables it.
 
 ## Compile freestanding C++
 
 Source builds include `g++` for all three targets. Compile freestanding C++
-and link with the matching `gcc` driver to use the SDK's startup and pt/libc.
+and link with the matching `gcc` driver to use the SDK's startup and ptLibc.
 Declare `main` with C linkage so the startup code can call it.
 
 ```cpp
@@ -257,7 +257,7 @@ m68k-unknown-ptos-prgelf-g++ -std=c++17 -ffreestanding -fno-exceptions -fno-rtti
 m68k-unknown-ptos-prgelf-gcc hello.o -o hello.elf
 ```
 
-Shared libraries and dynamic executables use the corresponding pTOS
+Shared libraries and dynamic executables use the corresponding ptOS
 runtime linker and entry ABI. The interpreter paths and loader flags are
 documented in [ELF shared libraries](https://github.com/kelihlodversson/pTOS/blob/master/doc/elf-shared.txt).
 
@@ -285,20 +285,20 @@ sudo apt install ptos-cxx-x86-64
 x86_64-unknown-ptos-elfx32-g++ -std=c++20 tests/cxx20-probe.cc -o PROBE.TOS
 ```
 
-Declare `extern "C" int main()` for the pt/libc entry point. The installed-SDK
+Declare `extern "C" int main()` for the ptLibc entry point. The installed-SDK
 probe exercises `std::string`, `std::span`, `std::vector`, narrow streams,
 global initialization and destruction, and typed exception handling with
 stack unwinding.
 
-Hosted `g++` links use the pTOS ELF vector entry supported by EmuCON and
+Hosted `g++` links use the ptOS ELF vector entry supported by EmuCON and
 `Pexecve`. The C driver defaults to basepage startup. Use
 `--ptos-elf-entry` when building a C program for vector entry, or
 `--ptos-basepage-entry` for a C++ program launched with the legacy basepage
 convention. Use `-mmintelf` to build an m68k PRG with basepage startup.
 
-The runtime targets static ELF vector executables on a pTOS kernel with
-managed threads and native TLS, such as the pTOS revision used in SDK CI.
-`std::thread`, mutexes and condition variables use the pthread API in pt/libc.
+The runtime targets static ELF vector executables on a ptOS kernel with
+managed threads and native TLS, such as the ptOS revision used in SDK CI.
+`std::thread`, mutexes and condition variables use the pthread API in ptLibc.
 `thread_local` uses the native ELF TLS ABI and runs destructors at thread exit.
 `system_clock` uses realtime, while `steady_clock`, relative sleeps and
 steady-clock waits use the monotonic clock. For m68k, the threaded runtime
@@ -306,24 +306,24 @@ requires the native MMU configuration on a 68040 or later.
 
 `std::filesystem` accepts drive-qualified paths, drive-relative paths such as
 `C:FILE.DAT`, and both `/` and `\` as directory separators. It uses wide
-native file metadata and pt/libc directory enumeration. Name casing and
+native file metadata and ptLibc directory enumeration. Name casing and
 length, timestamp resolution, permissions, hard links and symbolic links
 depend on the mounted filesystem. For example, FAT has no native hard links
 or symbolic links and has coarse timestamps. Some POSIX operations still
 depend on libc APIs such as permission changes and filesystem space queries.
 The runtime uses the C locale. Wide locale facilities and full extended-precision
-libm support are outside the current SDK. [pt/libc](https://github.com/kelihlodversson/pt-libc)
+libm support are outside the current SDK. [ptLibc](https://github.com/kelihlodversson/pt-libc)
 
 Run `tests/cxx-smoke.sh <prefix> <arch>` to check the installed headers and
-ELF ABI. SDK CI boots pTOS under QEMU on all three targets and runs both
+ELF ABI. SDK CI boots ptOS under QEMU on all three targets and runs both
 the baseline and runtime probes from the installed SDK. The runtime probe
 checks mutex contention, notification and timed waits, TLS initialization
 and destruction, clock changes, and filesystem operations on a writable
 FAT disk.
 
-## Build the pTOS kernel
+## Build the pt/OS kernel
 
-Run these commands from a pTOS checkout with its submodules initialised.
+Run these commands from a ptOS checkout with its submodules initialised.
 Use separate checkouts or `make distclean` between configurations.
 
 ```sh
@@ -337,11 +337,11 @@ make pc-x86_64_defconfig
 make CROSS_COMPILE=x86_64-unknown-ptos-elfx32-
 ```
 
-With the current pTOS Makefile, pass `LDSO_M68K_PREFIX=m68k-unknown-ptos-prgelf-`
+With the current ptOS Makefile, pass `LDSO_M68K_PREFIX=m68k-unknown-ptos-prgelf-`
 to select this toolchain for m68k shared libraries as well. Select the ELF
 EmuCON link with `BUILD_TOOLCHAIN_ELF=y` and the ELF test-harness link with
 `TEST_LDFLAGS='-Wl,-q,-Ttext=0,-e,_start'`. The `relocprobe2-unpacked.tos`
-fixture in the current pTOS test suite uses the MiNT linker script layout.
+fixture in the current ptOS test suite uses the MiNT linker script layout.
 Add `-m m68kmintelf` to its direct `ld` invocation and keep its explicit
 `--oformat=elf32-m68k`. For a PRG compatibility application, add `-mmintelf`
 to the GCC link flags.
@@ -365,7 +365,7 @@ workflow's dropdown options in sync when adding recipes to `versions.json`.
 The SDK smoke tests cover the three application ABIs, m68k PRG+ELF,
 fastcall library selection and GOT/PLT relocations, and x86-64 LP64 and
 EFI linking. The x32 shared-library test also checks stack permissions and
-GNU RELRO against pTOS's runtime loader requirements.
+GNU RELRO against ptOS's runtime loader requirements.
 
 The m68k copy-loop regression checks source auto-increment/decrement
 dependencies at `-Os` and `-O2` for 68000, 68020 and 68040, with each

@@ -70,7 +70,7 @@ check_target() {
     "$target-readelf" -h hello.elf | grep -q 'EXEC (Executable file)'
 
     "$target-g++" -std=c++17 -ffreestanding -fno-exceptions -fno-rtti -c hello.cc -o hello-cxx.o
-    # The C driver links the SDK startup and pt/libc without requiring libstdc++.
+    # The C driver links the SDK startup and ptLibc without requiring libstdc++.
     "$target-gcc" hello-cxx.o -o hello-cxx.elf
     check_elf hello-cxx.elf ELF32 "$1"
     "$target-readelf" -h hello-cxx.elf | grep -q 'EXEC (Executable file)'

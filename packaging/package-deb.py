@@ -157,7 +157,7 @@ def main():
             f'Installed-Size: {size}\nDepends: {depends}\n'
             'Homepage: https://github.com/kelihlodversson/pTOS-toolchain\n'
             f'Description: GCC, Binutils and C SDK for pTOS ({args.arch})\n'
-            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, pt/libc\n"
+            f" GCC {gcc['version']}, Binutils {binutils['version']}, libgcc, ptLibc\n"
             f' and startup objects for {target}.\n'
         )
         # Normalize permissions after adding metadata too, regardless of umask.

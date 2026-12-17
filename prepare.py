@@ -182,7 +182,7 @@ Select the legacy pTOS basepage startup.
   do { builtin_define ("__ptos__"); \
        builtin_define ("__GCC_HAVE_INITFINI_ARRAY_SUPPORT"); } while (0)
 
-/* pt/libc walks the ELF arrays directly. */
+/* ptLibc walks the ELF arrays directly. */
 #undef INIT_SECTION_ASM_OP
 #undef FINI_SECTION_ASM_OP
 
@@ -227,7 +227,7 @@ def prepare_libstdcxx(root):
 		     &new_decoded_options[j++]);
 
   /* Add `-lstdc++' if we haven't already done so.  */""")
-    # Use the generic port with the pt/libc headers and archives.
+    # Use the generic port with the ptLibc headers and archives.
     for path in ("crossconfig.m4", "configure"):
         replace(root, f"libstdc++-v3/{path}", "  *-fuchsia*)\n    SECTION_FLAGS=",
                 "  *-ptos-* | *-fuchsia*)\n    SECTION_FLAGS=")
@@ -282,7 +282,7 @@ def prepare_gthreads(root):
             '#define CC1PLUS_SPEC "%{!ffreestanding:%{!fuse-cxa-atexit:'
             '%{!fno-use-cxa-atexit:-fuse-cxa-atexit}}}"')
 
-    # pt/libc supplies these pthread functions in its static libc archive.
+    # ptLibc supplies these pthread functions in its static libc archive.
     # Do not let weak references suppress extraction from that archive.
     path = "libgcc/gthr-posix.h"
     replace(root, path, "#include <pthread.h>\n", """\
@@ -324,7 +324,7 @@ def prepare_gthreads(root):
 #endif /* hosted ILP32 ABI */
 #endif /* ! GCC_GTHR_POSIX_H */""")
 
-    # The pTOS CRT initializes native ELF TLS and pt/libc owns its exit list.
+    # The pTOS CRT initializes native ELF TLS and ptLibc owns its exit list.
     for path in ("crossconfig.m4", "configure"):
         name = f"libstdc++-v3/{path}"
         marker = "  *-ptos-* | *-fuchsia*)\n"
@@ -355,7 +355,7 @@ def prepare_gthreads(root):
 
 
 def prepare_m68k_unwinder(root):
-    # pt/libc's pthread_once has an exception cleanup. Using it to create
+    # ptLibc's pthread_once has an exception cleanup. Using it to create
     # the SJLJ context key recursively registers another unwind frame.
     path = "libgcc/unwind-sjlj.c"
     replace(root, path, """\

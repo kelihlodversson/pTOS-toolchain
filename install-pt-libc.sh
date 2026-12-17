@@ -14,7 +14,7 @@ cc="$prefix/bin/$target-gcc"
 if [[ ${7:-} != headers ]]; then
     lib_spec=$("$cc" -dumpspecs | sed -n '/^\*lib:$/ { n; p; }')
     if [[ $lib_spec == *-lcmini* ]]; then
-        echo "Rebuild the gcc stage in a fresh PTOS_WORKDIR before installing pt/libc." >&2
+        echo "Rebuild the gcc stage in a fresh PTOS_WORKDIR before installing ptLibc." >&2
         exit 1
     fi
 fi
@@ -57,7 +57,7 @@ if [[ ${7:-} == headers ]]; then
     exit 0
 fi
 
-# pt/libc only builds the user ABI on ARM and x86-64. The m68k startup
+# ptLibc only builds the user ABI on ARM and x86-64. The m68k startup
 # and archives have to follow GCC's CPU/calling-convention multilib layout.
 multilibs=$("$cc" -print-multi-lib)
 archives=()

@@ -16,8 +16,8 @@ retrieved on 2026-11-11. This was also the upstream `master` revision at retriev
 Original filenames, patch contents, copyright notices and license notices are preserved.
 
 For each archived release supported by the build, the newest patch snapshot
-at that revision is the base of its pTOS patch in this directory (see
-[pTOS patches](#ptos-patches)); the build never applies an archived file
+at that revision is the base of its ptOS patch in this directory (see
+[ptOS patches](#ptos-patches)); the build never applies an archived file
 directly. Multiple dated patches for one version are alternatives, not a
 patch series. Patches for older releases and the separate fastcall and
 segment-alignment patches are retained for reference. The build supports
@@ -44,11 +44,11 @@ x86-64 targets and the parts shared by all three: the `config.sub` names, the
 common `config.gcc` block and the generated `gcc/config/ptos.h`, including each
 architecture's driver specs.
 
-Each root patch ends with a pTOS section, marked by a paragraph that names
+Each root patch ends with a ptOS section, marked by a paragraph that names
 pTOS-toolchain#21, which:
 
 - registers `m68k-unknown-ptos-prgelf`: in BFD, GAS and LD for binutils, with
-  pTOS programs' text starting at 0x400000; in `config.gcc` and libgcc's
+  ptOS programs' text starting at 0x400000; in `config.gcc` and libgcc's
   `config.host` for GCC, with the `m68k/ptos.opt` option file;
 - for binutils, uses the host libc symbol versions through a one-line
   `include/libcwrap.h`;
@@ -70,13 +70,13 @@ register undefined. m68k is the only SDK target still using reload. See the
 [validation report](../validation/m68k-reload-const-modes.md).
 
 For releases that CrossMiNT covers, the root patch is a copy of the archived
-patch with the pTOS section appended; diffing the two shows only that section.
+patch with the ptOS section appended; diffing the two shows only that section.
 The binutils 2.40–2.45 copies also make the archived patch create the
 one-line `include/libcwrap.h` directly instead of CrossMiNT's glibc
-symbol-version header, which pTOS replaced. Edit these copies, never the
+symbol-version header, which ptOS replaced. Edit these copies, never the
 archived files.
 
-| pTOS patch | Archived CrossMiNT source patch |
+| ptOS patch | Archived CrossMiNT source patch |
 | --- | --- |
 | [binutils-2.39-ptos.patch](binutils-2.39-ptos.patch) | [binutils-2.39-mint-20230206.patch](binutils/binutils-2.39-mint-20230206.patch) |
 | [binutils-2.40-ptos.patch](binutils-2.40-ptos.patch) | [binutils-2.40-mint-20230224.patch](binutils/binutils-2.40-mint-20230224.patch) |
@@ -101,7 +101,7 @@ archived files.
 ### Ports to newer releases
 
 Five GCC patches at this directory's root port the archived patches to newer
-GNU releases. They were pTOS files from the start, so their pTOS section was
+GNU releases. They were ptOS files from the start, so their ptOS section was
 appended in place, and their archived source patches remain unchanged. All
 five ports are selectable with `--gcc` and in the manual CI dropdown; GCC
 16.2.0 remains the default.
@@ -129,7 +129,7 @@ GCC 12 checks the stack ABI, while GCC 13–15 must pass both stack and fastcall
 checks. All four passed the volatile-long MMIO and masked-byte ROM access
 reproducers at `-O2` and `-Os`, without additional backports of the GCC 16 fixes.
 
-On pTOS `9193f7c7b`, all four m68k compiler, libgcc and SDK builds passed
+On ptOS `9193f7c7b`, all four m68k compiler, libgcc and SDK builds passed
 smoke tests, 26 QEMU regression suites, four shutdown probes and the scalable
 system-font replay. Hatari ROM results were:
 
@@ -168,7 +168,7 @@ Runtime validation exposed two compiler faults, fixed in this local patch:
   starting three bytes earlier, causing an address error on the 68000. It now
   rejects widening a memory object or changing a volatile access's width.
 
-The LRA experiment in [pTOS#998](https://github.com/kelihlodversson/pTOS/pull/998)
+The LRA experiment in [ptOS#998](https://github.com/kelihlodversson/pTOS/pull/998)
 exposed an address-validation fault. LRA checks address operands with
 `VOIDmode`, whose size is zero. The m68k backend consequently accepted indexed
 displacement 128 on the 68000, although its signed-byte displacement ends at

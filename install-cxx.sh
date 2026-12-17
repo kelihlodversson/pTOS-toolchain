@@ -27,7 +27,7 @@ if ! "$tools-g++" -v 2>&1 | grep -Fxq 'Thread model: posix'; then
     exit 1
 fi
 
-# Only build Newlib's math archive. pt/libc supplies libc, errno and startup.
+# Only build Newlib's math archive. ptLibc supplies libc, errno and startup.
 # Upstream's x86-64 long double layout uses 64-bit bitfields even on x32.
 if [[ ! -d $math_source ]]; then
     mkdir -p "$build"
@@ -44,7 +44,7 @@ header = newlib / "libc/machine/x86_64/machine/_fpmath.h"
 source = header.read_text()
 header.write_text(source.replace("unsigned long\t", "unsigned long long\t"))
 
-# pt/libc has no Newlib reentrancy object. lgamma keeps signgam per thread.
+# ptLibc has no Newlib reentrancy object. lgamma keeps signgam per thread.
 header = newlib / "libc/include/sys/reent.h"
 source = header.read_text()
 header.write_text(source + """
@@ -90,7 +90,7 @@ install -m 644 "$sysroot/include/errno.h" "$math_build/ptos-headers/errno.h"
     "$MAKE" -j "$jobs" CPPFLAGS="-I$math_build/ptos-headers -isystem $math_build/targ-include -isystem $math_source/newlib/libc/include" \
         CFLAGS="$target_flags" libm.a
 )
-# Adapt Newlib's public math declarations to pt/libc's C headers.
+# Adapt Newlib's public math declarations to ptLibc's C headers.
 python3 - "$math_source/newlib/libc/include/math.h" "$sysroot/include/math.h" <<'PY'
 from pathlib import Path
 import sys

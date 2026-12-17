@@ -161,7 +161,7 @@ build_gcc() (
     fi
     if [[ $threads == --enable-threads=posix ]]; then
         # libgcc's ELF unwinder uses the same mutex ABI as libstdc++.
-        # Install just the pt/libc headers before building target archives.
+        # Install just the ptLibc headers before building target archives.
         "$project/install-pt-libc.sh" "$arch" "$target" "$prefix" "$work" "$jobs" \
             "gcc-$gcc_version-binutils-$binutils_version" headers
     fi
